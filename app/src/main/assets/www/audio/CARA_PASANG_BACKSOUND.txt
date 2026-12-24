@@ -1,0 +1,7 @@
+CARA PASANG BACKSOUND ASLI (BUKAN AI):
+1. Taruh file musik MP3 / OGG / WAV asli kamu di folder ini dengan nama:
+   backsound.mp3
+   (atau backsound.ogg / backsound.wav)
+2. Saat APK di-build ulang, game akan otomatis memutar file musik tersebut secara loop.
+3. Kamu juga bisa langsung memilih lagu MP3 apa saja dari HP Android di dalam game
+   melalui menu Garasi/Pengaturan -> tombol 'Pilih Lagu MP3 dari HP'.

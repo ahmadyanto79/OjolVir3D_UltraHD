@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Ojol Vir 3D Ultra HD: Nusantara Life Simulator</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="webgl-canvas"></canvas>
+
+    <!-- Rain & Speed Vignette Overlay -->
+    <div id="rain-overlay"></div>
+    <div id="lightning-flash"></div>
+
+    <!-- TOP HUD -->
+    <header id="hud-top">
+      <div class="hud-left">
+        <div class="minimap-wrap" id="btn-open-map" title="Buka Peta Nusantara">
+          <canvas id="minimap" width="128" height="128"></canvas>
+          <span class="minimap-badge">MAP</span>
+        </div>
+        <div class="location-card">
+          <div class="loc-region" id="hud-region">Jakarta Pusat • Monas</div>
+          <div class="loc-sub" id="hud-station">🚆 Dekat Stasiun Gambir</div>
+          <div class="loc-fps" id="hud-perf">ULTRAHD • 60 FPS</div>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="order-banner" id="hud-order-banner">
+          <div class="order-dot pulse"></div>
+          <div class="order-text-col">
+            <div class="order-title" id="hud-order-title">Mencari Orderan...</div>
+            <div class="order-sub" id="hud-order-sub">GoRide & GoFood aktif di Jabodetabek & Nusantara</div>
+          </div>
+          <div class="order-dist" id="hud-order-dist">--</div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="stats-pill">
+          <span class="stat-money" id="hud-money">Rp 50.000</span>
+          <span class="stat-divider">|</span>
+          <span class="stat-rating" id="hud-rating">★ 5.0</span>
+          <span class="stat-divider">|</span>
+          <span class="stat-time" id="hud-clock">09:30 ☀️</span>
+        </div>
+        <div class="quick-actions">
+          <button class="icon-btn" id="btn-weather" title="Ganti Cuaca & Percikan Hujan">🌦️</button>
+          <button class="icon-btn" id="btn-camera" title="Kamera">🎥</button>
+          <button class="icon-btn active" id="btn-music" title="Musik Backsound">🎵</button>
+          <button class="icon-btn" id="btn-garage" title="Garasi & Grafis Ultra HD">🏍️</button>
+          <button class="icon-btn" id="btn-map" title="Keliling Indonesia">🗺️</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- NOTIFICATION TOAST -->
+    <div id="toast-banner"></div>
+
+    <!-- PIT STOP ACTION PROMPT (SPBU / WARTEG) -->
+    <div id="pitstop-prompt" class="hidden">
+      <button id="btn-pitstop-action">⛽ Isi Bensin Penuh (Rp 15.000)</button>
+    </div>
+
+    <!-- INCOMING ORDER POPUP -->
+    <section id="order-popup" class="hidden">
+      <div class="popup-header">
+        <span class="badge-gojek" id="popup-service">GORIDE</span>
+        <span class="popup-fare" id="popup-fare">Rp 28.000</span>
+      </div>
+      <div class="popup-body">
+        <div class="popup-customer" id="popup-customer">Penumpang: Budi Santoso (★ 4.9)</div>
+        <div class="popup-route">
+          <div><span class="dot-green">●</span> Jemput: <strong id="popup-pickup">Stasiun Manggarai</strong></div>
+          <div><span class="dot-gold">●</span> Tujuan: <strong id="popup-dropoff">Monas Jakarta Pusat</strong></div>
+        </div>
+        <div class="popup-meta" id="popup-meta">Jarak: 1.4 km • Bonus Cepat +Rp 5.000</div>
+      </div>
+      <div class="popup-actions">
+        <button class="btn-reject" id="btn-reject-order">LEWATI</button>
+        <button class="btn-accept" id="btn-accept-order">TERIMA ORDER</button>
+      </div>
+    </section>
+
+    <!-- BOTTOM CONTROLS (AUTO LANDSCAPE MOBILE) -->
+    <footer id="hud-bottom">
+      <div class="ctrl-left">
+        <button class="steer-btn" id="btn-left" aria-label="Belok Kiri">◀</button>
+        <button class="steer-btn" id="btn-right" aria-label="Belok Kanan">▶</button>
+      </div>
+
+      <!-- Digital Speedometer Honda BeAT 2026 -->
+      <div class="beat-cluster">
+        <div class="cluster-top">
+          <span class="eco-light" id="eco-indicator">ECO</span>
+          <span class="beat-badge">BeAT 2026 eSP</span>
+          <span class="trip-count" id="hud-trips">0 Trip</span>
+        </div>
+        <div class="speed-readout">
+          <span id="hud-speed">0</span>
+          <small>KM/H</small>
+        </div>
+        <div class="bars-row">
+          <div class="mini-bar">
+            <span>⛽</span>
+            <div class="bar-track"><div class="bar-fill fuel" id="bar-fuel" style="width:100%"></div></div>
+          </div>
+          <div class="mini-bar">
+            <span>⚡</span>
+            <div class="bar-track"><div class="bar-fill stamina" id="bar-stamina" style="width:100%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ctrl-right">
+        <div class="aux-col">
+          <button class="aux-btn horn" id="btn-horn">📢<small>KLAKSON</small></button>
+          <button class="aux-btn boost" id="btn-boost">🔥<small>SALIP</small></button>
+        </div>
+        <button class="pedal-btn brake" id="btn-brake">REM<small>MUNDUR</small></button>
+        <button class="pedal-btn gas" id="btn-gas">GAS<small>TARIK</small></button>
+      </div>
+    </footer>
+
+    <!-- NUSANTARA & JABODETABEK MAP MODAL -->
+    <div id="modal-map" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>🗺️ Peta Jabodetabek & Keliling Se-Indonesia</h2>
+          <button class="modal-close" data-close="modal-map">✕</button>
+        </div>
+        <p class="modal-desc">Pilih wilayah untuk GPS tujuan atau langsung meluncur via Gerbang Tol Trans-Nusantara:</p>
+        <div class="region-grid" id="region-grid"></div>
+      </div>
+    </div>
+
+    <!-- GARAGE & SETTINGS MODAL -->
+    <div id="modal-garage" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>🏍️ Garasi Honda BeAT 2026 & Grafis Ultra HD</h2>
+          <button class="modal-close" data-close="modal-garage">✕</button>
+        </div>
+        <div class="garage-grid">
+          <div class="garage-section">
+            <h3>Warna Body BeAT 2026 (Clearcoat PBR)</h3>
+            <div class="color-swatches" id="color-swatches"></div>
+            <h3 style="margin-top:12px;">Upgrade Mesin & Performa</h3>
+            <div class="upgrade-row">
+              <div>
+                <strong id="upgrade-engine-label">Mesin eSP 110cc (Lv.1)</strong>
+                <div class="small-muted">Tingkatkan akselerasi & top speed</div>
+              </div>
+              <button class="btn-upgrade" id="btn-upgrade-engine">Upgrade Rp 45.000</button>
+            </div>
+            <div class="upgrade-row">
+              <div>
+                <strong>Isi Bensin & Istirahat Cepat</strong>
+                <div class="small-muted">Full bensin 100% + Stamina 100%</div>
+              </div>
+              <button class="btn-upgrade" id="btn-quick-refill">Rp 15.000</button>
+            </div>
+          </div>
+          <div class="garage-section">
+            <h3>Kualitas Grafis (All Android)</h3>
+            <div class="preset-btns" id="graphics-presets">
+              <button class="preset-btn" data-tier="lite">Lite</button>
+              <button class="preset-btn" data-tier="high">High HD</button>
+              <button class="preset-btn" data-tier="ultra">Ultra</button>
+              <button class="preset-btn" data-tier="ultrahd">Ultra HD Max</button>
+            </div>
+            <h3 style="margin-top:12px;">Backsound Asli (MP3) & Audio Stasiun</h3>
+            <div class="toggle-row">
+              <button class="preset-btn active" id="toggle-bgm-btn">🎵 Backsound: ON</button>
+              <button class="preset-btn" id="btn-pick-bgm">📂 Pilih Lagu MP3</button>
+              <button class="preset-btn active" id="toggle-tts-btn">📢 Suara Stasiun: ON</button>
+            </div>
+            <div class="small-muted" id="bgm-track-label" style="margin-top:6px;">Lagu: Ambience Alami (Bukan AI • Pilih MP3 dari HP)</div>
+            <input type="file" id="bgm-file-input" accept="audio/*" style="display:none;" />
+            <h3 style="margin-top:12px;">Waktu & Cuaca</h3>
+            <div class="preset-btns" id="time-presets">
+              <button class="preset-btn" data-hour="8">Pagi</button>
+              <button class="preset-btn" data-hour="13">Siang</button>
+              <button class="preset-btn" data-hour="17.5">Sore</button>
+              <button class="preset-btn" data-hour="21">Malam</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SPLASH SCREEN -->
+    <div id="splash-screen">
+      <div class="splash-card">
+        <div class="splash-pill">ULTRA HD PBR • REALISTIC LIVING HUMANS</div>
+        <h1>OJOL VIR 3D ULTRA</h1>
+        <h2>Jabodetabek & Keliling Se-Indonesia</h2>
+        <div class="splash-features">
+          <span>🏍️ Honda BeAT 2026 PBR</span>
+          <span>🧍 Manusia 14-Sendi Realistis</span>
+          <span>💦 Percikan Ban & Genangan Reflektif</span>
+          <span>🍔 GoRide & GoFood</span>
+          <span>🚆 PT KAI & KAI Commuter</span>
+          <span>🛣️ Jalan Layang + Matahari & Awan</span>
+          <span>🎵 Backsound MP3 Asli (Bukan AI)</span>
+        </div>
+        <button id="btn-start-game" disabled>MEMUAT ENGINE 3D...</button>
+        <p class="splash-note" id="splash-device-info">Mendeteksi performa perangkat Android...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local Offline Three.js r147 UMD bundled during GitHub APK build, with 3-mirror CDN fallback -->
+  <script>
+    window.addEventListener('error', function (ev) {
+      var info = document.getElementById('splash-device-info');
+      if (info) {
+        info.style.color = '#ff8787';
+        info.textContent = '⚠️ Error: ' + (ev.message || 'Gagal memuat modul') + (ev.lineno ? ' (baris ' + ev.lineno + ')' : '');
+      }
+    });
+  </script>
+  <script src="./libs/three.min.js"></script>
+  <script>
+    (function bootOjolEngine() {
+      var info = document.getElementById('splash-device-info');
+      var scripts = [
+        './graphics_ultra.js',
+        './characters_realistic.js',
+        './audio.js',
+        './vehicles.js',
+        './world.js',
+        './game.js'
+      ];
+
+      function loadGameScripts(idx) {
+        if (idx >= scripts.length) return;
+        var s = document.createElement('script');
+        s.src = scripts[idx];
+        s.onload = function () { loadGameScripts(idx + 1); };
+        s.onerror = function () {
+          if (info) {
+            info.style.color = '#ff8787';
+            info.textContent = '⚠️ Gagal memuat ' + scripts[idx];
+          }
+        };
+        document.body.appendChild(s);
+      }
+
+      if (typeof THREE !== 'undefined') {
+        if (info) info.textContent = 'Memuat dunia 3D Jabodetabek & Nusantara...';
+        loadGameScripts(0);
+        return;
+      }
+
+      // Fallback CDN chain (all verified UMD r147 builds exposing global window.THREE)
+      var mirrors = [
+        'https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js',
+        'https://unpkg.com/three@0.147.0/build/three.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js'
+      ];
+
+      function tryMirror(mIdx) {
+        if (mIdx >= mirrors.length) {
+          if (info) {
+            info.style.color = '#ff8787';
+            info.textContent = '⚠️ Library 3D tidak ditemukan. Pastikan build APK lewat GitHub Actions terbaru.';
+          }
+          return;
+        }
+        if (info) info.textContent = 'Mengunduh engine Three.js (' + (mIdx + 1) + '/' + mirrors.length + ')...';
+        var cdn = document.createElement('script');
+        cdn.src = mirrors[mIdx];
+        cdn.onload = function () {
+          if (typeof THREE !== 'undefined') loadGameScripts(0);
+          else tryMirror(mIdx + 1);
+        };
+        cdn.onerror = function () { tryMirror(mIdx + 1); };
+        document.head.appendChild(cdn);
+      }
+
+      tryMirror(0);
+    })();
+  </script>
+</body>
+</html>

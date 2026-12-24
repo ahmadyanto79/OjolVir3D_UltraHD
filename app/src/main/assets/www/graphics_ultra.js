@@ -1,0 +1,650 @@
+(function () {
+  function makeCanvasTex(w, h, drawFn, opts) {
+    const o = opts || {};
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    drawFn(ctx, w, h);
+    const tex = new THREE.CanvasTexture(c);
+    if (!o.linear) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    tex.wrapT = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    if (o.repeatX && o.repeatY) tex.repeat.set(o.repeatX, o.repeatY);
+    tex.anisotropy = o.anisotropy || 8;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  let _pbrCache = null;
+
+  function getUltraPBRTextures() {
+    if (_pbrCache) return _pbrCache;
+
+    // 1. ULTRA HD 1024x1024 INDONESIAN ASPHALT (Albedo + Bump + Puddle Roughness Map)
+    const asphaltAlbedo = makeCanvasTex(1024, 1024, (ctx, w, h) => {
+      ctx.fillStyle = '#1e2126';
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle darker rubber tire-wear tracks in both lanes
+      const trackGrad = ctx.createLinearGradient(0, 0, w, 0);
+      trackGrad.addColorStop(0.0, 'rgba(0,0,0,0.22)');
+      trackGrad.addColorStop(0.18, 'rgba(10,12,15,0.34)');
+      trackGrad.addColorStop(0.32, 'rgba(35,38,44,0.0)');
+      trackGrad.addColorStop(0.5, 'rgba(0,0,0,0.08)');
+      trackGrad.addColorStop(0.68, 'rgba(35,38,44,0.0)');
+      trackGrad.addColorStop(0.82, 'rgba(10,12,15,0.34)');
+      trackGrad.addColorStop(1.0, 'rgba(0,0,0,0.22)');
+      ctx.fillStyle = trackGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Fine mineral aggregate stone noise
+      for (let i = 0; i < 24000; i++) {
+        const v = 22 + Math.floor(Math.random() * 38);
+        ctx.fillStyle = `rgb(${v},${v},${v + 3})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+      // Subtle weathered tar micro-cracks
+      ctx.strokeStyle = 'rgba(10,10,12,0.45)';
+      ctx.lineWidth = 1.5;
+      for (let c = 0; c < 14; c++) {
+        let cx = Math.random() * w;
+        let cy = Math.random() * h;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        for (let s = 0; s < 6; s++) {
+          cx += (Math.random() - 0.5) * 44;
+          cy += Math.random() * 36;
+          ctx.lineTo(cx, cy);
+        }
+        ctx.stroke();
+      }
+
+      // Crisp white edge shoulder lines
+      ctx.fillStyle = '#edf2f7';
+      ctx.fillRect(28, 0, 18, h);
+      ctx.fillRect(w - 46, 0, 18, h);
+
+      // Authentic Indonesian double-accent yellow dashed center markings
+      ctx.fillStyle = '#facc15';
+      for (let y = 24; y < h; y += 170) {
+        ctx.fillRect(w / 2 - 10, y, 20, 96);
+      }
+    });
+
+    const asphaltBump = makeCanvasTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 26000; i++) {
+        const v = 60 + Math.floor(Math.random() * 140);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+    }, { linear: true });
+
+    const asphaltRoughness = makeCanvasTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#cfcfcf';
+      ctx.fillRect(0, 0, w, h);
+      // Organic wet puddle patches (darker = glossier mirror reflection when rain hits!)
+      for (let p = 0; p < 18; p++) {
+        const px = Math.random() * w;
+        const py = Math.random() * h;
+        const rad = 26 + Math.random() * 72;
+        const g = ctx.createRadialGradient(px, py, 4, px, py, rad);
+        g.addColorStop(0, 'rgba(28,28,28,0.88)');
+        g.addColorStop(0.7, 'rgba(70,70,70,0.45)');
+        g.addColorStop(1, 'rgba(205,205,205,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }, { linear: true });
+
+    // 2. INDONESIAN SIDEWALK & KANSTIN (Red-White / Black-White Curb + Tactile Yellow)
+    const sidewalkAlbedo = makeCanvasTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#9aa1a8';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 6000; i++) {
+        const v = 135 + Math.floor(Math.random() * 34);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+      ctx.strokeStyle = '#6c757d';
+      ctx.lineWidth = 4;
+      for (let x = 0; x <= w; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y <= h; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+      // Yellow tactile guiding tiles
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(w * 0.44, 0, w * 0.14, h);
+      ctx.fillStyle = '#ca8a04';
+      for (let y = 8; y < h; y += 16) {
+        ctx.fillRect(w * 0.46, y, w * 0.03, 10);
+        ctx.fillRect(w * 0.52, y, w * 0.03, 10);
+      }
+      // Black & white Indonesian curb strip (kanstin) along road edges
+      for (let y = 0; y < h; y += 128) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, y, 22, 64);
+        ctx.fillRect(w - 22, y, 22, 64);
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(0, y + 64, 22, 64);
+        ctx.fillRect(w - 22, y + 64, 22, 64);
+      }
+    });
+
+    const sidewalkBump = makeCanvasTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#999999';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#303030';
+      ctx.lineWidth = 3;
+      for (let x = 0; x <= w; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y <= h; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    }, { linear: true });
+
+    // 3. TROPICAL GRASS & TERRAIN
+    const grassAlbedo = makeCanvasTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#26532c';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 16000; i++) {
+        const g = 65 + Math.floor(Math.random() * 68);
+        const r = 24 + Math.floor(Math.random() * 34);
+        const b = 22 + Math.floor(Math.random() * 24);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 3, 5);
+      }
+    }, { repeatX: 75, repeatY: 75 });
+
+    const grassBump = makeCanvasTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 12000; i++) {
+        const v = 50 + Math.floor(Math.random() * 160);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 3);
+      }
+    }, { linear: true, repeatX: 75, repeatY: 75 });
+
+    // 4. ULTRA HD SKYSCRAPER CURTAIN WALL (Albedo + Roughness + Night Emissive Map)
+    const winGrid = [];
+    for (let r = 0; r < 16; r++) {
+      winGrid[r] = [];
+      for (let c = 0; c < 8; c++) {
+        winGrid[r][c] = Math.random();
+      }
+    }
+
+    const buildingGlass = makeCanvasTex(512, 1024, (ctx, w, h) => {
+      ctx.fillStyle = '#182433';
+      ctx.fillRect(0, 0, w, h);
+      const cw = w / 8;
+      const ch = h / 16;
+      for (let r = 0; r < 16; r++) {
+        // Horizontal architectural floor slab
+        ctx.fillStyle = '#2d3b4e';
+        ctx.fillRect(0, r * ch, w, 10);
+        for (let c = 0; c < 8; c++) {
+          const rnd = winGrid[r][c];
+          const gx = c * cw + 6;
+          const gy = r * ch + 12;
+          const gw = cw - 12;
+          const gh = ch - 16;
+          const grad = ctx.createLinearGradient(gx, gy, gx, gy + gh);
+          if (rnd > 0.55) {
+            grad.addColorStop(0, '#5fb0db');
+            grad.addColorStop(0.5, '#3b7ea3');
+            grad.addColorStop(1, '#1d3e56');
+          } else {
+            grad.addColorStop(0, '#2a4760');
+            grad.addColorStop(1, '#132230');
+          }
+          ctx.fillStyle = grad;
+          ctx.fillRect(gx, gy, gw, gh);
+        }
+      }
+    });
+
+    const buildingGlassEmissive = makeCanvasTex(512, 1024, (ctx, w, h) => {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+      const cw = w / 8;
+      const ch = h / 16;
+      for (let r = 0; r < 16; r++) {
+        for (let c = 0; c < 8; c++) {
+          const rnd = winGrid[r][c];
+          if (rnd > 0.42) {
+            ctx.fillStyle = rnd > 0.78 ? '#ffd98e' : (rnd > 0.6 ? '#b8e6ff' : '#ffe8b8');
+            ctx.fillRect(c * cw + 8, r * ch + 14, cw - 16, ch - 20);
+          }
+        }
+      }
+    });
+
+    const buildingGlassRough = makeCanvasTex(256, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#c8c8c8'; // matte concrete frame
+      ctx.fillRect(0, 0, w, h);
+      const cw = w / 8;
+      const ch = h / 16;
+      ctx.fillStyle = '#181818'; // glossy mirror glass panes
+      for (let r = 0; r < 16; r++) {
+        for (let c = 0; c < 8; c++) {
+          ctx.fillRect(c * cw + 3, r * ch + 6, cw - 6, ch - 8);
+        }
+      }
+    }, { linear: true });
+
+    // 5. INDONESIAN RUKO / APARTMENT FACADE (Albedo + Night Emissive)
+    const rukoGrid = [];
+    for (let r = 0; r < 6; r++) {
+      rukoGrid[r] = [];
+      for (let c = 0; c < 6; c++) rukoGrid[r][c] = Math.random();
+    }
+
+    const buildingWarm = makeCanvasTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#dcd0c0';
+      ctx.fillRect(0, 0, w, h);
+      // Subtle plaster texture
+      for (let i = 0; i < 4000; i++) {
+        const v = 195 + Math.floor(Math.random() * 28);
+        ctx.fillStyle = `rgb(${v},${v - 8},${v - 16})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 3, 3);
+      }
+      const cw = w / 6;
+      const ch = h / 6;
+      for (let r = 0; r < 6; r++) {
+        ctx.fillStyle = '#b4a594';
+        ctx.fillRect(0, r * ch + ch - 8, w, 8);
+        for (let c = 0; c < 6; c++) {
+          ctx.fillStyle = '#253545';
+          ctx.fillRect(c * cw + 14, r * ch + 14, cw - 28, ch - 30);
+          ctx.strokeStyle = '#f8fafc';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(c * cw + 14, r * ch + 14, cw - 28, ch - 30);
+        }
+      }
+    });
+
+    const buildingWarmEmissive = makeCanvasTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+      const cw = w / 6;
+      const ch = h / 6;
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          if (rukoGrid[r][c] > 0.45) {
+            ctx.fillStyle = '#ffcf7d';
+            ctx.fillRect(c * cw + 8, r * ch + 8, cw - 16, ch - 16);
+          }
+        }
+      }
+    });
+
+    // 6. ULTRA HD KRL COMMUTER & PT KAI LIVERIES + NIGHT WINDOW EMISSIVE
+    const krlSide = makeCanvasTex(1024, 256, (ctx, w, h) => {
+      const metalGrad = ctx.createLinearGradient(0, 0, 0, h);
+      metalGrad.addColorStop(0, '#f1f5f9');
+      metalGrad.addColorStop(0.5, '#cbd5e1');
+      metalGrad.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = metalGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Authentic KAI Commuter Red & Yellow Livery Stripes
+      ctx.fillStyle = '#c81018';
+      ctx.fillRect(0, h * 0.62, w, h * 0.22);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(0, h * 0.54, w, h * 0.08);
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(0, h * 0.84, w, h * 0.06);
+
+      // Panoramic dark tinted windows
+      for (let x = 28; x < w - 36; x += 124) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(x, 42, 88, 76);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x, 42, 88, 76);
+      }
+      // Sliding automatic doors
+      [204, 520, 824].forEach((dx) => {
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(dx, 28, 56, h - 40);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(dx + 8, 44, 18, 72);
+        ctx.fillRect(dx + 30, 44, 18, 72);
+      });
+    });
+
+    const kaiSide = makeCanvasTex(1024, 256, (ctx, w, h) => {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.6, '#e2e8f0');
+      grad.addColorStop(1, '#cbd5e1');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // PT KAI Eksekutif Orange & Navy Livery
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(0, h * 0.65, w, h * 0.14);
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(0, h * 0.79, w, h * 0.14);
+      for (let x = 36; x < w - 48; x += 108) {
+        ctx.fillStyle = '#142136';
+        ctx.fillRect(x, 42, 74, 72);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, 42, 74, 72);
+      }
+    });
+
+    const trainWindowEmissive = makeCanvasTex(512, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ffe5a3';
+      for (let x = 16; x < w - 20; x += 62) {
+        ctx.fillRect(x + 2, 22, 40, 34);
+      }
+    });
+
+    // 7. ULTRA HD 512x512 GOJEK JACKET + FABRIC STITCHING BUMP + LICENSE PLATE
+    const gojekJacket = makeCanvasTex(512, 512, (ctx, w, h) => {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#00b532');
+      grad.addColorStop(0.6, '#009628');
+      grad.addColorStop(1, '#007a20');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle nylon cordura weave noise
+      for (let i = 0; i < 6500; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.045)';
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+
+      // Black ballistic shoulder yoke & lower hem
+      ctx.fillStyle = '#121614';
+      ctx.fillRect(0, 0, w, 122);
+      ctx.fillRect(0, h - 72, w, 72);
+
+      // High-visibility silver reflective safety piping
+      ctx.fillStyle = '#ecfdf5';
+      ctx.fillRect(0, 126, w, 24);
+      ctx.fillStyle = '#bbf7d0';
+      ctx.fillRect(0, 154, w, 8);
+
+      // Center jacket seam & zipper detail
+      ctx.fillStyle = '#0b0f0d';
+      ctx.fillRect(w / 2 - 4, 0, 8, h);
+
+      // Iconic crisp white Ojol circular emblem on back
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 22;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(w / 2, 304, 72, Math.PI * 0.82, Math.PI * 2.18);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(w / 2, 304, 24, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    const jacketBump = makeCanvasTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 4) {
+        ctx.fillStyle = y % 8 === 0 ? '#969696' : '#6c6c6c';
+        ctx.fillRect(0, y, w, 2);
+      }
+    }, { linear: true });
+
+    const plateTex = makeCanvasTex(256, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 48px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('B 2026 VIR', w / 2, 72);
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText('08 • 31', w / 2, 108);
+    }, { clamp: true });
+
+    // 8. ADDITIVE SOFT BLOOM GLOW SPRITE TEXTURE
+    const glowSprite = makeCanvasTex(128, 128, (ctx, w, h) => {
+      const g = ctx.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+      g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+      g.addColorStop(0.25, 'rgba(255,255,255,0.65)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0.18)');
+      g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }, { clamp: true });
+
+    _pbrCache = {
+      asphalt: asphaltAlbedo,
+      asphaltBump,
+      asphaltRoughness,
+      sidewalk: sidewalkAlbedo,
+      sidewalkBump,
+      grass: grassAlbedo,
+      grassBump,
+      buildingGlass,
+      buildingGlassEmissive,
+      buildingGlassRough,
+      buildingWarm,
+      buildingWarmEmissive,
+      krlSide,
+      kaiSide,
+      trainWindowEmissive,
+      gojekJacket,
+      jacketBump,
+      plateTex,
+      glowSprite
+    };
+    return _pbrCache;
+  }
+
+  function createGlowSprite(colorHex, size, opacity) {
+    const tex = getUltraPBRTextures().glowSprite;
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      color: colorHex,
+      transparent: true,
+      opacity: opacity !== undefined ? opacity : 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(size, size, 1);
+    return sp;
+  }
+
+  // Dynamic Procedural IBL Environment Map for Photorealistic Reflections (PMREM)
+  function createIBLManager(renderer, scene) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+
+    const envMaps = {};
+
+    function bakePreset(key, topHex, horizonHex, groundHex, sunHex, sunY) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0.0, topHex);
+      grad.addColorStop(0.46, horizonHex);
+      grad.addColorStop(0.51, groundHex);
+      grad.addColorStop(1.0, '#0a0f12');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Sun / Moon bright specular lobe for realistic car-paint & visor highlights
+      const sg = ctx.createRadialGradient(256, sunY, 4, 256, sunY, 64);
+      sg.addColorStop(0.0, sunHex);
+      sg.addColorStop(0.35, sunHex + '88');
+      sg.addColorStop(1.0, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // City skyline neon bounce at horizon for night reflections
+      if (key === 'night') {
+        for (let i = 0; i < 48; i++) {
+          ctx.fillStyle = i % 3 === 0 ? '#ffd16688' : (i % 2 === 0 ? '#38bdf877' : '#22c55e66');
+          ctx.fillRect(i * 11, 118 + (i % 5) * 2, 6, 12);
+        }
+      }
+
+      const eqTex = new THREE.CanvasTexture(c);
+      eqTex.colorSpace = THREE.SRGBColorSpace;
+      eqTex.mapping = THREE.EquirectangularReflectionMapping;
+      const rt = pmrem.fromEquirectangular(eqTex);
+      eqTex.dispose();
+      envMaps[key] = rt.texture;
+    }
+
+    bakePreset('day', '#1d6fd6', '#b8e3ff', '#3a4a3f', '#ffffff', 68);
+    bakePreset('sunset', '#2b2d5c', '#ff9b54', '#2c2528', '#ffe08a', 106);
+    bakePreset('night', '#040814', '#16243b', '#0b1016', '#93c5fd', 56);
+    bakePreset('storm', '#2b3645', '#64748b', '#1e252b', '#cbd5e1', 84);
+
+    let activeKey = '';
+    function setPreset(key) {
+      if (activeKey === key || !envMaps[key]) return;
+      activeKey = key;
+      scene.environment = envMaps[key];
+    }
+
+    setPreset('day');
+    return { setPreset };
+  }
+
+  // Custom GLSL Physically-Inspired Atmospheric Sky Dome + Sun Halo + Twinkling Stars
+  function createSkyDome(scene) {
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uTopColor: { value: new THREE.Color(0x1665c0) },
+        uHorizonColor: { value: new THREE.Color(0x9bd7ff) },
+        uBottomColor: { value: new THREE.Color(0x3a4d3f) },
+        uSunDir: { value: new THREE.Vector3(0.4, 0.7, 0.3).normalize() },
+        uSunColor: { value: new THREE.Color(0xfff5d6) },
+        uNightAmount: { value: 0.0 },
+        uTime: { value: 0.0 }
+      },
+      vertexShader: `
+        varying vec3 vWorldDir;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldDir = normalize(position);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTopColor;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uBottomColor;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uNightAmount;
+        uniform float uTime;
+        varying vec3 vWorldDir;
+
+        float hash(vec3 p) {
+          p = fract(p * 0.3183099 + 0.1);
+          p *= 17.0;
+          return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+        }
+
+        void main() {
+          vec3 dir = normalize(vWorldDir);
+          float h = dir.y;
+          vec3 col = h >= 0.0
+            ? mix(uHorizonColor, uTopColor, pow(clamp(h, 0.0, 1.0), 0.52))
+            : mix(uHorizonColor, uBottomColor, clamp(-h * 3.5, 0.0, 1.0));
+
+          // Mie atmospheric sun glow + crisp solar disc
+          float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+          col += uSunColor * pow(sunDot, 10.0) * 0.38 * (1.0 - uNightAmount * 0.85);
+          col += uSunColor * pow(sunDot, 220.0) * 1.45 * (1.0 - uNightAmount * 0.9);
+
+          // Starfield at night
+          if (uNightAmount > 0.05 && h > 0.06) {
+            vec3 starCell = floor(dir * 165.0);
+            float n = hash(starCell);
+            if (n > 0.992) {
+              float twinkle = 0.65 + 0.35 * sin(uTime * 3.0 + n * 100.0);
+              col += vec3(0.9, 0.95, 1.0) * uNightAmount * twinkle * smoothstep(0.06, 0.32, h);
+            }
+          }
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(560, 32, 20), skyMat);
+    scene.add(dome);
+
+    // Volumetric 3D Fluffy Nusantara Cloud Layer
+    const cloudGroup = new THREE.Group();
+    const cloudMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.95,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.78
+    });
+    const clouds = [];
+    for (let i = 0; i < 24; i++) {
+      const cg = new THREE.Group();
+      const puffs = 3 + (i % 3);
+      for (let p = 0; p < puffs; p++) {
+        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(14 + (p % 2) * 7, 1), cloudMat);
+        puff.scale.set(1.8, 0.55, 1.2);
+        puff.position.set((p - 1) * 15, (p % 2) * 3, (p % 3 - 1) * 7);
+        cg.add(puff);
+      }
+      cg.position.set((Math.random() - 0.5) * 760, 125 + Math.random() * 45, (Math.random() - 0.5) * 760);
+      cloudGroup.add(cg);
+      clouds.push(cg);
+    }
+    scene.add(cloudGroup);
+
+    return {
+      dome,
+      skyMat,
+      cloudGroup,
+      cloudMat,
+      update(playerPos, sunDir, topHex, horizonHex, sunHex, nightAmount, rainLevel, dt, time) {
+        dome.position.copy(playerPos);
+        skyMat.uniforms.uTopColor.value.setHex(topHex);
+        skyMat.uniforms.uHorizonColor.value.setHex(horizonHex);
+        skyMat.uniforms.uSunColor.value.setHex(sunHex);
+        skyMat.uniforms.uSunDir.value.copy(sunDir).normalize();
+        skyMat.uniforms.uNightAmount.value = nightAmount;
+        skyMat.uniforms.uTime.value = time;
+
+        // Drift clouds smoothly around player
+        cloudGroup.position.set(playerPos.x, 0, playerPos.z);
+        cloudMat.color.setHex(rainLevel > 0.2 ? 0x526173 : (nightAmount > 0.5 ? 0x1e293b : 0xffffff));
+        cloudMat.opacity = 0.65 + rainLevel * 0.28;
+        for (let i = 0; i < clouds.length; i++) {
+          clouds[i].position.x += dt * (4.5 + (i % 3) * 1.4);
+          if (clouds[i].position.x > 380) clouds[i].position.x = -380;
+        }
+      }
+    };
+  }
+
+  window.OjolUltraGFX = {
+    getUltraPBRTextures,
+    createGlowSprite,
+    createIBLManager,
+    createSkyDome
+  };
+})();

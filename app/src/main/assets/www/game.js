@@ -195,17 +195,6 @@
   });
 
   // Ojol Order System: GoRide + GoRide Lintas Kota + GoFood!
-  if (world.MINIMARKETS) {
-    world.MINIMARKETS.forEach((mm) => {
-      ORDER_SPOTS.push({
-        name: mm.name,
-        x: mm.x + Math.sin(mm.rotY) * 9.5,
-        z: mm.z + Math.cos(mm.rotY) * 9.5,
-        isResto: true
-      });
-    });
-  }
-
   const CUSTOMER_NAMES = [
     'Budi Santoso', 'Siti Rahmawati', 'Dimas Pratama', 'Rina Wijaya',
     'Agus Setiawan', 'Nadia Putri', 'Pak Hendra', 'Kak Nisa',
@@ -241,6 +230,17 @@
     { name: 'Jembatan Ampera Palembang', x: -1260, z: -1069 },
     { name: 'Istana Garuda IKN', x: -1440, z: 1091 }
   ];
+
+  if (world.MINIMARKETS) {
+    world.MINIMARKETS.forEach((mm) => {
+      ORDER_SPOTS.push({
+        name: mm.name,
+        x: mm.x + Math.sin(mm.rotY) * 9.5,
+        z: mm.z + Math.cos(mm.rotY) * 9.5,
+        isResto: true
+      });
+    });
+  }
 
   const orderState = {
     status: 'idle',

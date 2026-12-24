@@ -27,11 +27,17 @@ jobs:
       - name: Accept Android SDK Licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
-      - name: Bundle Three.js Locally for Offline Ultra HD Gameplay
+      - name: Bundle Verified Offline Three.js r147 UMD Library
         run: |
           mkdir -p app/src/main/assets/www/libs
-          curl -fsSL https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js -o app/src/main/assets/www/libs/three.min.js || \
-          curl -fsSL https://unpkg.com/three@0.160.0/build/three.min.js -o app/src/main/assets/www/libs/three.min.js
+          OUT="app/src/main/assets/www/libs/three.min.js"
+          curl -fsSL https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js -o "$OUT" ||           curl -fsSL https://unpkg.com/three@0.147.0/build/three.min.js -o "$OUT" ||           curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js -o "$OUT"
+          SIZE=$(wc -c < "$OUT")
+          echo "Bundled three.min.js size: $SIZE bytes"
+          if [ "$SIZE" -lt 300000 ]; then
+            echo "ERROR: Downloaded three.min.js is invalid or too small!"
+            exit 1
+          fi
 
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon --stacktrace

@@ -1,6 +1,6 @@
 (function () {
-  // Read Android DeviceOptimizer profile via Java Bridge (fallback for browser)
-  let deviceProfile = { tier: 'high', maxDpr: 1.35, shadows: true, pedestrians: 48, traffic: 24, ramGb: 4, cores: 8, model: 'Android' };
+  // Read Android DeviceOptimizer profile via Java Bridge
+  let deviceProfile = { tier: 'ultra', maxDpr: 1.75, shadows: true, shadowSize: 1536, pedestrians: 56, traffic: 26, ramGb: 6, cores: 8, model: 'Android' };
   try {
     if (window.AndroidBridge && window.AndroidBridge.getDeviceProfile) {
       deviceProfile = JSON.parse(window.AndroidBridge.getDeviceProfile());
@@ -9,11 +9,16 @@
 
   const splashInfo = document.getElementById('splash-device-info');
   if (splashInfo) {
-    splashInfo.textContent = `Auto-Optimized: ${deviceProfile.model || 'Android'} • Mode ${deviceProfile.tier.toUpperCase()} (${deviceProfile.ramGb || 4}GB RAM)`;
+    splashInfo.textContent = `Auto-Optimized: ${deviceProfile.model || 'Android'} • Mode ${deviceProfile.tier.toUpperCase()} (${deviceProfile.ramGb || 6}GB RAM)`;
   }
 
-  // Persistent Player Save State
-  const SAVE_KEY = 'ojol_vir_3d_save_v1';
+  // Persistent Player Save State (100% WebView storage-safe)
+  const SAVE_KEY = 'ojol_vir_3d_ultra_save_v3';
+  let savedObj = {};
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) savedObj = JSON.parse(raw) || {};
+  } catch (e) { savedObj = {}; }
   const playerData = Object.assign({
     money: 50000,
     trips: 0,
@@ -22,7 +27,7 @@
     bodyColor: 0x16191e,
     fuel: 100,
     stamina: 100
-  }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
+  }, savedObj);
 
   function savePlayer() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(playerData)); } catch (e) {}
@@ -38,7 +43,6 @@
     }
   }
 
-  // Toast helper
   let toastTimer = null;
   function showToast(msg) {
     const el = document.getElementById('toast-banner');
@@ -46,32 +50,56 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 3300);
   }
 
-  // Three.js Renderer Setup
+  // Three.js Ultra HD Renderer Setup (with safe fallback for older Android WebGL GPUs)
   const canvas = document.getElementById('webgl-canvas');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: deviceProfile.tier !== 'lite', powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, deviceProfile.maxDpr || 1.35));
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: deviceProfile.tier !== 'lite', powerPreference: 'high-performance' });
+  } catch (e1) {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'default' });
+    deviceProfile.tier = 'lite';
+    deviceProfile.shadows = false;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, deviceProfile.maxDpr || 1.75));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  window.OjolUltraGFX.setRendererSRGB(renderer);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = deviceProfile.tier === 'ultrahd' ? 1.15 : 1.09;
   renderer.shadowMap.enabled = !!deviceProfile.shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+  canvas.addEventListener('webglcontextlost', function (e) {
+    e.preventDefault();
+    showToast('⚠️ Memulihkan grafis 3D...');
+  }, false);
+
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 650);
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 680);
 
-  // Build World
-  const world = window.OjolWorld.buildWorld(scene, deviceProfile);
+  // Build Ultra HD World with IBL PMREM Reflections, GLSL Sky Dome & Wet Reflective Puddles
+  const world = window.OjolWorld.buildWorld(scene, deviceProfile, renderer);
 
-  // Spawn Player Honda BeAT 2026 + Gojek Driver near Jakarta Pusat / Monas
+  // Dynamic 3D Motorcycle Tire Water Splash & Mist System (Active during rain/storm!)
+  const tireSplash = window.OjolUltraGFX.createTireSplashSystem(scene);
+
+  // Spawn Player Honda BeAT 2026 + 14-Joint Realistic Gojek Driver near Monas / Jakarta Pusat
   const bike = window.OjolVehicles.createHondaBeat2026(playerData.bodyColor);
   bike.group.position.set(3.8, 0.06, 20);
   scene.add(bike.group);
 
-  // 3D Floating GPS Arrow above the Honda BeAT 2026
+  // GoFood Thermal Delivery Box (mounted on rear rack only when delivering GoFood!)
+  const foodBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.36, 0.34, 0.36),
+    new THREE.MeshPhysicalMaterial({ color: 0x00aa13, roughness: 0.3, clearcoat: 0.7 })
+  );
+  foodBox.position.set(0, 0.96, -0.58);
+  foodBox.visible = false;
+  bike.bikeBody.add(foodBox);
+
+  // 3D Floating GPS Arrow above Honda BeAT 2026
   const gpsArrowGroup = new THREE.Group();
   const arrowCone = new THREE.Mesh(
     new THREE.ConeGeometry(0.42, 1.15, 6),
@@ -100,17 +128,16 @@
   beaconGroup.visible = false;
   scene.add(beaconGroup);
 
-  // Active Passenger Character (reused cleanly for every order)
   let activePassenger = null;
 
   // Vehicle Physics State
   const phys = {
-    speed: 0,           // m/s
-    heading: 0,         // radians
+    speed: 0,
+    heading: 0,
     steer: 0,
     lean: 0,
     pitch: 0,
-    camMode: 0,         // 0 = TPS Chase, 1 = Helmet POV, 2 = Low Cinematic
+    camMode: 0,
     isRunning: false
   };
 
@@ -145,7 +172,6 @@
   bindTouchHold('btn-boost', 'boost');
   bindTouchHold('btn-horn', 'horn', (active) => window.OjolAudio.horn(active));
 
-  // Keyboard support for desktop/emulator testing
   window.addEventListener('keydown', (e) => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
@@ -163,11 +189,20 @@
     if (e.code === 'KeyH') { input.horn = false; window.OjolAudio.horn(false); }
   });
 
-  // Ojol Order System
+  // Ojol Order System: GoRide + GoRide Lintas Kota + GoFood!
   const CUSTOMER_NAMES = [
     'Budi Santoso', 'Siti Rahmawati', 'Dimas Pratama', 'Rina Wijaya',
     'Agus Setiawan', 'Nadia Putri', 'Pak Hendra', 'Kak Nisa',
     'Fajar Nugroho', 'Dewi Lestari', 'Rizky Ramadhan', 'Ibu Kartini'
+  ];
+
+  const GOFOOD_MENUS = [
+    'Nasi Padang Rendang + Es Teh',
+    'Mie Ayam Bakso Jumbo',
+    'Ayam Geprek Sambal Matah',
+    'Kopi Susu Gula Aren (2 Cup)',
+    'Sate Taichan + Lontong',
+    'Nasi Goreng Kambing Kebon Sirih'
   ];
 
   const ORDER_SPOTS = [
@@ -176,10 +211,12 @@
     { name: 'Bundaran HI Sudirman', x: 11, z: 180 },
     { name: 'Stasiun Manggarai', x: 11, z: 540 },
     { name: 'Blok M Plaza Jaksel', x: -11, z: 620 },
+    { name: 'Warteg Bahari Blok M', x: 14, z: 720, isResto: true },
     { name: 'Jl. Margonda Depok', x: 11, z: 1080 },
     { name: 'Stasiun Bogor', x: 11, z: 1580 },
     { name: 'Tugu Kujang Bogor', x: -11, z: 1620 },
     { name: 'BSD City Tangerang', x: -720, z: 371 },
+    { name: 'Warteg Nusantara BSD', x: -540, z: 374, isResto: true },
     { name: 'Stasiun Bekasi', x: 720, z: 348 },
     { name: 'Gedung Sate Bandung', x: 1260, z: 1091 },
     { name: 'Tugu Jogja Malioboro', x: 1609, z: -180 },
@@ -190,10 +227,10 @@
   ];
 
   const orderState = {
-    status: 'idle', // 'idle' | 'offered' | 'pickup' | 'boarding' | 'dropoff'
+    status: 'idle',
     pendingOrder: null,
     activeOrder: null,
-    nextOfferTimer: 4.5,
+    nextOfferTimer: 4.0,
     boardTimer: 0,
     customWaypoint: null
   };
@@ -202,50 +239,57 @@
     const px = bike.group.position.x;
     const pz = bike.group.position.z;
 
-    // Pick a nearby pickup point (within 150m - 650m if possible)
-    const sorted = ORDER_SPOTS.slice().sort((a, b) => {
-      const da = Math.hypot(a.x - px, a.z - pz);
-      const db = Math.hypot(b.x - px, b.z - pz);
-      return da - db;
-    });
-    const pickupPool = sorted.slice(0, Math.min(5, sorted.length));
+    const sorted = ORDER_SPOTS.slice().sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
+    const pickupPool = sorted.slice(0, Math.min(6, sorted.length));
     const pickup = pickupPool[Math.floor(Math.random() * pickupPool.length)];
-
-    // Choose drop-off (70% Jabodetabek/regional, 30% Nusantara long-distance big fare!)
     const dropPool = ORDER_SPOTS.filter((s) => s.name !== pickup.name);
     const dropoff = dropPool[Math.floor(Math.random() * dropPool.length)];
 
     const distMeters = Math.hypot(dropoff.x - pickup.x, dropoff.z - pickup.z);
-    const distKm = Math.max(0.6, distMeters / 350); // scaled realistic city km
-    const fare = Math.round((12000 + distKm * 7500) / 1000) * 1000;
+    const distKm = Math.max(0.6, distMeters / 350);
+    const isFood = pickup.isResto || Math.random() < 0.28;
+    const fare = Math.round(((isFood ? 15000 : 12000) + distKm * 7500) / 1000) * 1000;
     const customer = CUSTOMER_NAMES[Math.floor(Math.random() * CUSTOMER_NAMES.length)];
-    const service = distKm > 3.5 ? 'GORIDE LINTAS KOTA' : 'GORIDE';
+    const menuItem = isFood ? GOFOOD_MENUS[Math.floor(Math.random() * GOFOOD_MENUS.length)] : null;
+    const service = isFood ? 'GOFOOD' : (distKm > 3.5 ? 'GORIDE LINTAS KOTA' : 'GORIDE');
 
-    return {
-      customer,
-      service,
-      pickup,
-      dropoff,
-      distKm: distKm.toFixed(1),
-      fare
-    };
+    return { customer, service, isFood, menuItem, pickup, dropoff, distKm: distKm.toFixed(1), fare };
   }
 
   function showOrderOffer(order) {
     orderState.status = 'offered';
     orderState.pendingOrder = order;
 
-    document.getElementById('popup-service').textContent = order.service;
+    const badge = document.getElementById('popup-service');
+    badge.textContent = order.service;
+    badge.style.background = order.isFood ? '#dc2626' : '#00aa13';
+
     document.getElementById('popup-fare').textContent = formatRp(order.fare);
-    document.getElementById('popup-customer').textContent = `Penumpang: ${order.customer} (★ 4.${7 + Math.floor(Math.random() * 3)})`;
-    document.getElementById('popup-pickup').textContent = order.pickup.name;
+    document.getElementById('popup-customer').textContent = order.isFood
+      ? `Pemesan: ${order.customer} • 🍔 ${order.menuItem}`
+      : `Penumpang: ${order.customer} (★ 4.${7 + Math.floor(Math.random() * 3)})`;
+    document.getElementById('popup-pickup').textContent = order.isFood ? `Resto ${order.pickup.name}` : order.pickup.name;
     document.getElementById('popup-dropoff').textContent = order.dropoff.name;
-    document.getElementById('popup-meta').textContent = `Jarak: ${order.distKm} km • Antar sampai tujuan dengan aman`;
+    document.getElementById('popup-meta').textContent = `Jarak: ${order.distKm} km • ${order.isFood ? 'Ambil pesanan & antar selagi hangat!' : 'Jemput & antar sampai tujuan aman'}`;
     document.getElementById('order-popup').classList.remove('hidden');
 
     window.OjolAudio.playOrderPing();
     vibrate(90);
-    window.OjolAudio.announce(`Orderan masuk dari ${order.customer}, jemput di ${order.pickup.name}`);
+    window.OjolAudio.announce(
+      order.isFood
+        ? `Orderan GoFood masuk, ambil ${order.menuItem} di ${order.pickup.name}`
+        : `Orderan GoRide masuk dari ${order.customer}, jemput di ${order.pickup.name}`
+    );
+  }
+
+  function spawnPersonAt(x, z, noProps) {
+    if (activePassenger && activePassenger.group.parent) {
+      activePassenger.group.parent.remove(activePassenger.group);
+    }
+    activePassenger = window.OjolVehicles.createHumanCharacter({ lightweight: false, noProps: !!noProps });
+    activePassenger.group.position.set(x, 0.14, z);
+    activePassenger.setHelmet(false);
+    scene.add(activePassenger.group);
   }
 
   function acceptOrder() {
@@ -255,21 +299,15 @@
     orderState.pendingOrder = null;
     orderState.status = 'pickup';
     orderState.customWaypoint = null;
+    foodBox.visible = false;
 
     document.getElementById('order-popup').classList.add('hidden');
-    showToast(`✅ Order diterima! Jemput ${o.customer} di ${o.pickup.name}`);
+    showToast(o.isFood ? `🍔 Order GoFood diterima! Ambil di ${o.pickup.name}` : `✅ Order diterima! Jemput ${o.customer} di ${o.pickup.name}`);
     vibrate(50);
 
-    // Spawn waving human passenger at pickup point
-    if (activePassenger) {
-      if (activePassenger.group.parent) activePassenger.group.parent.remove(activePassenger.group);
-    }
-    activePassenger = window.OjolVehicles.createHumanCharacter({ lightweight: false });
-    activePassenger.group.position.set(o.pickup.x, 0.14, o.pickup.z);
-    activePassenger.setHelmet(false);
-    scene.add(activePassenger.group);
+    // Spawn realistic waiting human (passenger for GoRide, or merchant handing over food for GoFood)
+    spawnPersonAt(o.pickup.x, o.pickup.z, !o.isFood);
 
-    // Activate green pickup beacon
     beaconRing.material.color.setHex(0x00ff44);
     beaconBeam.material.color.setHex(0x00ff44);
     arrowCone.material.color.setHex(0x00ff44);
@@ -282,7 +320,7 @@
     document.getElementById('order-popup').classList.add('hidden');
     orderState.pendingOrder = null;
     orderState.status = 'idle';
-    orderState.nextOfferTimer = 6.5;
+    orderState.nextOfferTimer = 6.0;
   }
 
   document.getElementById('btn-accept-order').addEventListener('click', acceptOrder);
@@ -292,11 +330,11 @@
     const px = bike.group.position.x;
     const pz = bike.group.position.z;
     const speedKmh = Math.abs(phys.speed * 3.6);
+    const isRaining = world.state.rainLevel > 0.25;
     const titleEl = document.getElementById('hud-order-title');
     const subEl = document.getElementById('hud-order-sub');
     const distEl = document.getElementById('hud-order-dist');
 
-    // Animate beacon pulse
     if (beaconGroup.visible) {
       const s = 1 + Math.sin(time * 4.5) * 0.12;
       beaconRing.scale.set(s, s, 1);
@@ -317,7 +355,7 @@
         }
       } else {
         titleEl.textContent = 'Mencari Orderan...';
-        subEl.textContent = 'Keliling kota sambil menunggu penumpang';
+        subEl.textContent = 'GoRide & GoFood aktif di Jabodetabek & Nusantara';
         distEl.textContent = 'AKTIF';
       }
 
@@ -332,45 +370,43 @@
     if (!o) return;
 
     if (orderState.status === 'pickup') {
-      const dx = o.pickup.x - px;
-      const dz = o.pickup.z - pz;
-      const d = Math.hypot(dx, dz);
-
-      titleEl.textContent = `Jemput: ${o.customer}`;
-      subEl.textContent = `Lokasi: ${o.pickup.name}`;
+      const d = Math.hypot(o.pickup.x - px, o.pickup.z - pz);
+      titleEl.textContent = o.isFood ? `Ambil GoFood: ${o.pickup.name}` : `Jemput: ${o.customer}`;
+      subEl.textContent = o.isFood ? `Menu: ${o.menuItem}` : `Lokasi: ${o.pickup.name}`;
       distEl.textContent = d > 999 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m';
       pointGpsTo(o.pickup.x, o.pickup.z);
 
-      // Passenger faces bike & waves hand enthusiastically (anti-kaku!)
       if (activePassenger) {
         activePassenger.group.lookAt(px, 0.14, pz);
-        window.OjolVehicles.animateHuman(activePassenger, time, 'wave');
+        window.OjolVehicles.animateHuman(activePassenger, time, 'wave', { dt, isRaining, lookTarget: bike.group.position });
       }
 
-      if (d < 9.0 && speedKmh < 10) {
+      if (d < 9.5 && speedKmh < 10) {
         orderState.status = 'boarding';
-        orderState.boardTimer = 1.6;
-        showToast(`👋 ${o.customer} sedang naik & pakai helm Gojek...`);
+        orderState.boardTimer = 1.5;
+        showToast(o.isFood ? `🛍️ Mengambil ${o.menuItem} ke tas GoFood...` : `👋 ${o.customer} berjalan naik & memakai helm Gojek...`);
         window.OjolAudio.playPickup();
       }
     } else if (orderState.status === 'boarding') {
       orderState.boardTimer -= dt;
-      titleEl.textContent = `${o.customer} naik ke Honda BeAT...`;
-      subEl.textContent = 'Memakai helm hijau pengaman';
+      titleEl.textContent = o.isFood ? 'Memasukkan pesanan ke boks GoFood...' : `${o.customer} naik ke Honda BeAT...`;
+      subEl.textContent = o.isFood ? o.menuItem : 'Memakai helm hijau pengaman';
       distEl.textContent = '...';
 
-      if (activePassenger) {
-        // Walk smoothly toward the motorcycle
+      if (activePassenger && !o.isFood) {
         const target = new THREE.Vector3();
         bike.pillionAnchor.getWorldPosition(target);
         activePassenger.group.position.lerp(new THREE.Vector3(target.x, 0.14, target.z), Math.min(1, dt * 3.5));
-        window.OjolVehicles.animateHuman(activePassenger, time, 'walk');
+        window.OjolVehicles.animateHuman(activePassenger, time, 'walk', { dt, isRaining, lookTarget: bike.group.position });
       }
 
       if (orderState.boardTimer <= 0) {
         orderState.status = 'dropoff';
-        // Mount passenger cleanly on Honda BeAT 2026 pillion seat wearing Gojek green helmet!
-        if (activePassenger) {
+        if (o.isFood) {
+          foodBox.visible = true;
+          // Spawn waiting customer waving at dropoff location!
+          spawnPersonAt(o.dropoff.x, o.dropoff.z, false);
+        } else if (activePassenger) {
           scene.remove(activePassenger.group);
           bike.pillionAnchor.add(activePassenger.group);
           activePassenger.group.position.set(0, 0, 0);
@@ -378,31 +414,37 @@
           activePassenger.setHelmet(true);
         }
 
-        // Switch beacon & GPS arrow to Gold Dropoff destination
         beaconRing.material.color.setHex(0xffd43b);
         beaconBeam.material.color.setHex(0xffd43b);
         arrowCone.material.color.setHex(0xffd43b);
         beaconGroup.position.set(o.dropoff.x, 0, o.dropoff.z);
 
-        showToast(`🏍️ Gas antar ${o.customer} ke ${o.dropoff.name}!`);
-        window.OjolAudio.announce(`Penumpang sudah naik. Silakan antar menuju ${o.dropoff.name}`);
+        showToast(o.isFood ? `🏍️ Antar ${o.menuItem} ke ${o.customer} (${o.dropoff.name})!` : `🏍️ Gas antar ${o.customer} ke ${o.dropoff.name}!`);
+        window.OjolAudio.announce(o.isFood ? `Pesanan sudah diambil. Antar menuju ${o.dropoff.name}` : `Penumpang sudah naik. Silakan antar menuju ${o.dropoff.name}`);
       }
     } else if (orderState.status === 'dropoff') {
-      const dx = o.dropoff.x - px;
-      const dz = o.dropoff.z - pz;
-      const d = Math.hypot(dx, dz);
-
+      const d = Math.hypot(o.dropoff.x - px, o.dropoff.z - pz);
       titleEl.textContent = `Antar ke: ${o.dropoff.name}`;
-      subEl.textContent = `Penumpang: ${o.customer} • ${formatRp(o.fare)}`;
+      subEl.textContent = o.isFood ? `GoFood: ${o.customer} • ${formatRp(o.fare)}` : `Penumpang: ${o.customer} • ${formatRp(o.fare)}`;
       distEl.textContent = d > 999 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m';
       pointGpsTo(o.dropoff.x, o.dropoff.z);
 
       if (activePassenger) {
-        window.OjolVehicles.animateHuman(activePassenger, time, 'sit');
+        if (o.isFood) {
+          activePassenger.group.lookAt(px, 0.14, pz);
+          window.OjolVehicles.animateHuman(activePassenger, time, 'wave', { dt, isRaining, lookTarget: bike.group.position });
+        } else {
+          // Passenger leans & reacts naturally with motorcycle physics!
+          window.OjolVehicles.animateHuman(activePassenger, time, 'sit', {
+            dt,
+            isRaining,
+            bikeLean: phys.lean,
+            bikePitch: phys.pitch
+          });
+        }
       }
 
       if (d < 10.5 && speedKmh < 12) {
-        // Order Complete!
         const tip = Math.random() > 0.45 ? 5000 : 2000;
         const totalEarn = o.fare + tip;
         playerData.money += totalEarn;
@@ -410,8 +452,8 @@
         playerData.stamina = Math.max(15, playerData.stamina - 4);
         savePlayer();
 
-        // Passenger hops off safely on sidewalk
-        if (activePassenger) {
+        foodBox.visible = false;
+        if (activePassenger && !o.isFood) {
           bike.pillionAnchor.remove(activePassenger.group);
           scene.add(activePassenger.group);
           activePassenger.group.position.set(px + 2.2, 0.14, pz);
@@ -420,12 +462,12 @@
 
         window.OjolAudio.playCash();
         vibrate(140);
-        showToast(`🎉 Sampai tujuan! +${formatRp(totalEarn)} (Termasuk Tip ${formatRp(tip)} & ★5.0)`);
+        showToast(`🎉 ${o.service} Selesai! +${formatRp(totalEarn)} (Termasuk Tip ${formatRp(tip)} & ★5.0)`);
         window.OjolAudio.announce(`Orderan selesai. Anda menerima ${totalEarn} rupiah. Terima kasih!`);
 
         orderState.activeOrder = null;
         orderState.status = 'idle';
-        orderState.nextOfferTimer = 6.0;
+        orderState.nextOfferTimer = 5.8;
         beaconGroup.visible = false;
         gpsArrowGroup.visible = false;
       }
@@ -436,8 +478,7 @@
     gpsArrowGroup.visible = true;
     const dx = tx - bike.group.position.x;
     const dz = tz - bike.group.position.z;
-    const worldAngle = Math.atan2(dx, dz);
-    gpsArrowGroup.rotation.y = worldAngle - phys.heading;
+    gpsArrowGroup.rotation.y = Math.atan2(dx, dz) - phys.heading;
   }
 
   // Pit Stop Interaction (SPBU & Warteg)
@@ -464,7 +505,7 @@
     savePlayer();
   });
 
-  // Circular Radar Minimap Renderer
+  // Circular Radar Minimap
   const mapCanvas = document.getElementById('minimap');
   const mapCtx = mapCanvas.getContext('2d');
 
@@ -473,7 +514,7 @@
     const h = mapCanvas.height;
     const cx = w / 2;
     const cy = h / 2;
-    const scale = 0.14; // pixels per world meter
+    const scale = 0.14;
 
     mapCtx.clearRect(0, 0, w, h);
     mapCtx.fillStyle = '#091510';
@@ -486,7 +527,6 @@
     mapCtx.translate(cx, cy);
     mapCtx.rotate(phys.heading);
 
-    // Draw nearby roads
     mapCtx.strokeStyle = '#334155';
     mapCtx.lineWidth = 3.5;
     world.ROAD_COORDS.forEach((rc) => {
@@ -496,7 +536,6 @@
       mapCtx.beginPath(); mapCtx.moveTo(-140, rz); mapCtx.lineTo(140, rz); mapCtx.stroke();
     });
 
-    // Draw PT KAI / KRL rail lines
     mapCtx.strokeStyle = '#f59e0b';
     mapCtx.lineWidth = 2;
     const railX = (32 - px) * scale;
@@ -504,23 +543,16 @@
     const railZ = (328 - pz) * scale;
     mapCtx.beginPath(); mapCtx.moveTo(-140, railZ); mapCtx.lineTo(140, railZ); mapCtx.stroke();
 
-    // Draw Stations (blue squares)
     mapCtx.fillStyle = '#38bdf8';
     world.STATIONS.forEach((st) => {
-      const sx = (st.x - px) * scale;
-      const sz = (st.z - pz) * scale;
-      mapCtx.fillRect(sx - 3, sz - 3, 6, 6);
+      mapCtx.fillRect((st.x - px) * scale - 3, (st.z - pz) * scale - 3, 6, 6);
     });
 
-    // Draw Live Trains (orange dots)
     mapCtx.fillStyle = '#fb923c';
     world.trains.forEach((tr) => {
-      const tx = (tr.mesh.position.x - px) * scale;
-      const tz = (tr.mesh.position.z - pz) * scale;
-      mapCtx.beginPath(); mapCtx.arc(tx, tz, 3.5, 0, Math.PI * 2); mapCtx.fill();
+      mapCtx.beginPath(); mapCtx.arc((tr.mesh.position.x - px) * scale, (tr.mesh.position.z - pz) * scale, 3.5, 0, Math.PI * 2); mapCtx.fill();
     });
 
-    // Draw Target Marker (clamped to radar edge so always visible!)
     let targetPt = null;
     let targetCol = '#00ff44';
     if (orderState.status === 'pickup' && orderState.activeOrder) {
@@ -545,7 +577,6 @@
 
     mapCtx.restore();
 
-    // Player green arrow at center
     mapCtx.fillStyle = '#00ff44';
     mapCtx.beginPath();
     mapCtx.moveTo(cx, cy - 7);
@@ -555,7 +586,7 @@
     mapCtx.fill();
   }
 
-  // UI Buttons & Modals
+  // UI Modals & Region Map
   const mapModal = document.getElementById('modal-map');
   const garageModal = document.getElementById('modal-garage');
 
@@ -567,7 +598,6 @@
       card.className = 'region-card';
       card.innerHTML = `<div class="r-tag">${reg.group}</div><div class="r-name">${reg.name}</div><div class="r-sub">${reg.spot} • ${reg.station}</div>`;
       card.addEventListener('click', () => {
-        // Teleport via Gerbang Tol Trans-Nusantara OR set GPS if order active
         if (orderState.status === 'pickup' || orderState.status === 'dropoff') {
           orderState.customWaypoint = reg;
           showToast(`📍 GPS diarahkan ke ${reg.name}`);
@@ -585,7 +615,6 @@
   }
   populateRegionMap();
 
-  // Garage Color Swatches & Upgrades
   const BEAT_COLORS = [
     { name: 'Matte Black 2026', hex: 0x16191e },
     { name: 'Gojek Emerald', hex: 0x009926 },
@@ -623,16 +652,13 @@
   document.getElementById('btn-upgrade-engine').addEventListener('click', () => {
     if (playerData.engineLevel >= 5) return;
     const cost = playerData.engineLevel * 45000;
-    if (playerData.money < cost) {
-      showToast('⚠️ Saldo kurang! Tarik penumpang dulu.');
-      return;
-    }
+    if (playerData.money < cost) { showToast('⚠️ Saldo kurang! Tarik penumpang dulu.'); return; }
     playerData.money -= cost;
     playerData.engineLevel += 1;
     savePlayer();
     populateGarage();
     window.OjolAudio.playCash();
-    showToast(`🔧 Mesin Honda BeAT 2026 naik ke Lv.${playerData.engineLevel}! Makin kencang!`);
+    showToast(`🔧 Mesin Honda BeAT 2026 naik ke Lv.${playerData.engineLevel}!`);
   });
 
   document.getElementById('btn-quick-refill').addEventListener('click', () => {
@@ -645,22 +671,36 @@
     showToast('⛽ Bensin & Stamina penuh 100%!');
   });
 
-  // Graphics Tier Switcher
+  // Live 4-Tier Ultra HD Max Graphics Switcher
+  const GRAPHICS_CFG = {
+    lite:    { dpr: 0.95, shadows: false, shadowSize: 512,  exp: 1.02 },
+    high:    { dpr: 1.35, shadows: true,  shadowSize: 1024, exp: 1.08 },
+    ultra:   { dpr: 1.75, shadows: true,  shadowSize: 1536, exp: 1.12 },
+    ultrahd: { dpr: 2.0,  shadows: true,  shadowSize: 2048, exp: 1.16 }
+  };
+
   document.querySelectorAll('#graphics-presets .preset-btn').forEach((btn) => {
     if (btn.dataset.tier === deviceProfile.tier) btn.classList.add('active');
     btn.addEventListener('click', () => {
       const t = btn.dataset.tier;
+      const cfg = GRAPHICS_CFG[t] || GRAPHICS_CFG.ultra;
       deviceProfile.tier = t;
-      const dpr = t === 'ultra' ? 1.75 : (t === 'high' ? 1.35 : 0.95);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dpr));
-      renderer.shadowMap.enabled = t !== 'lite';
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.dpr));
+      renderer.toneMappingExposure = cfg.exp;
+      renderer.shadowMap.enabled = cfg.shadows;
+      if (world.sunLight) {
+        world.sunLight.castShadow = cfg.shadows;
+        if (cfg.shadows && world.sunLight.shadow.mapSize.x !== cfg.shadowSize) {
+          world.sunLight.shadow.mapSize.set(cfg.shadowSize, cfg.shadowSize);
+          if (world.sunLight.shadow.map) { world.sunLight.shadow.map.dispose(); world.sunLight.shadow.map = null; }
+        }
+      }
       document.querySelectorAll('#graphics-presets .preset-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       showToast(`✨ Grafis diatur ke mode ${t.toUpperCase()}`);
     });
   });
 
-  // Time presets
   document.querySelectorAll('#time-presets .preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       world.setTimeOfDay(parseFloat(btn.dataset.hour));
@@ -668,20 +708,22 @@
     });
   });
 
-  // Quick Action Buttons
   document.getElementById('btn-map').addEventListener('click', () => mapModal.classList.remove('hidden'));
   document.getElementById('btn-open-map').addEventListener('click', () => mapModal.classList.remove('hidden'));
   document.getElementById('btn-garage').addEventListener('click', () => { populateGarage(); garageModal.classList.remove('hidden'); });
 
   document.querySelectorAll('[data-close]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.getElementById(btn.dataset.close).classList.add('hidden');
-    });
+    btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.add('hidden'));
   });
 
   document.getElementById('btn-weather').addEventListener('click', () => {
     const w = world.cycleWeather();
-    const labels = { sunny: '☀️ Cerah', cloudy: '⛅ Berawan', rain: '🌧️ Hujan Turun', storm: '⛈️ Hujan Badai & Petir' };
+    const labels = {
+      sunny: '☀️ Cerah Ultra HD',
+      cloudy: '⛅ Berawan',
+      rain: '🌧️ Hujan + Percikan Ban & Payung Warga',
+      storm: '⛈️ Badai Petir + Genangan Reflektif'
+    };
     showToast(`Cuaca: ${labels[w] || w}`);
   });
 
@@ -711,7 +753,6 @@
     btnTtsModal.textContent = next ? '📢 Suara Stasiun: ON' : '🔇 Suara Stasiun: OFF';
   });
 
-  // Android Native Lifecycle Hooks
   window.onAppPause = () => window.OjolAudio.setPaused(true);
   window.onAppResume = () => window.OjolAudio.setPaused(false);
   window.onAndroidBack = () => {
@@ -720,13 +761,12 @@
     else showToast('Tekan tombol Home untuk keluar atau lanjut narik!');
   };
 
-  // Start Game Button (Unlocks Web Audio API cleanly on Android)
   document.getElementById('btn-start-game').addEventListener('click', () => {
     document.getElementById('splash-screen').classList.add('hidden');
     window.OjolAudio.init();
     phys.isRunning = true;
-    showToast('🏍️ Selamat narik! Honda BeAT 2026 siap keliling Jabodetabek & Indonesia!');
-    window.OjolAudio.announce('Selamat datang di Ojol Vir 3D Nusantara. Hati-hati di jalan.');
+    showToast('🏍️ Selamat narik! Ojol Vir 3D Ultra HD siap meluncur!');
+    window.OjolAudio.announce('Selamat datang di Ojol Vir 3D Ultra HD Nusantara. Hati-hati di jalan.');
   });
 
   window.addEventListener('resize', () => {
@@ -759,8 +799,7 @@
     }
 
     if (phys.isRunning) {
-      // 1. Realistic Honda BeAT 2026 Physics
-      const maxSpeed = 24 + (playerData.engineLevel - 1) * 3.5 + (input.boost ? 7.5 : 0); // up to ~160 km/h boosted
+      const maxSpeed = 24 + (playerData.engineLevel - 1) * 3.5 + (input.boost ? 7.5 : 0);
       const accel = 11.5 + playerData.engineLevel * 1.4 + (input.boost ? 5.5 : 0);
       const rainGrip = 1 - world.state.rainLevel * 0.18;
 
@@ -769,28 +808,26 @@
         playerData.fuel = Math.max(0, playerData.fuel - dt * (input.boost ? 0.32 : 0.12));
       } else if (input.brake) {
         if (phys.speed > 0.5) phys.speed -= 24 * rainGrip * dt;
-        else phys.speed -= 6.5 * dt; // reverse push-back
+        else phys.speed -= 6.5 * dt;
       } else {
         phys.speed *= Math.pow(0.28, dt);
         if (Math.abs(phys.speed) < 0.08) phys.speed = 0;
       }
       phys.speed = Math.max(-5.5, Math.min(maxSpeed, phys.speed));
 
-      // Responsive steering scaled with velocity
       const steerDir = (input.left ? 1 : 0) - (input.right ? 1 : 0);
       phys.steer += (steerDir - phys.steer) * Math.min(1, dt * 10);
       const speedFactor = Math.min(1, Math.abs(phys.speed) / 4.5);
       const turnRate = 2.05 * rainGrip * (phys.speed >= 0 ? 1 : -1);
       phys.heading += phys.steer * turnRate * speedFactor * dt;
 
-      // Move bike & clamp to massive world bounds
       bike.group.position.x += Math.sin(phys.heading) * phys.speed * dt;
       bike.group.position.z += Math.cos(phys.heading) * phys.speed * dt;
       bike.group.position.x = Math.max(-1720, Math.min(1720, bike.group.position.x));
       bike.group.position.z = Math.max(-1720, Math.min(1720, bike.group.position.z));
       bike.group.rotation.y = phys.heading;
 
-      // Building & Traffic Soft Collisions
+      // Collisions
       for (let i = 0; i < world.colliders.length; i++) {
         const c = world.colliders[i];
         const dx = bike.group.position.x - c.x;
@@ -801,10 +838,7 @@
           if (dist < minR && dist > 0.01) {
             bike.group.position.x = c.x + (dx / dist) * minR;
             bike.group.position.z = c.z + (dz / dist) * minR;
-            if (Math.abs(phys.speed) > 6) {
-              window.OjolAudio.playCrash();
-              vibrate(70);
-            }
+            if (Math.abs(phys.speed) > 6) { window.OjolAudio.playCrash(); vibrate(70); }
             phys.speed *= -0.25;
           }
         }
@@ -818,15 +852,12 @@
         if (dist < 2.6 && dist > 0.01) {
           bike.group.position.x += (dx / dist) * (2.6 - dist);
           bike.group.position.z += (dz / dist) * (2.6 - dist);
-          if (Math.abs(phys.speed) > 5) {
-            window.OjolAudio.playCrash();
-            vibrate(60);
-          }
+          if (Math.abs(phys.speed) > 5) { window.OjolAudio.playCrash(); vibrate(60); }
           phys.speed *= 0.2;
         }
       }
 
-      // Realistic leaning into turns & wheel/handlebar animation
+      // Motorcycle body lean, pitch, wheel spin & brake glow
       const targetLean = -phys.steer * Math.min(0.36, Math.abs(phys.speed) * 0.016);
       phys.lean += (targetLean - phys.lean) * Math.min(1, dt * 8);
       const targetPitch = (input.gas ? -0.045 : 0) + (input.brake && phys.speed > 1 ? 0.075 : 0);
@@ -839,19 +870,19 @@
       const wheelSpin = phys.speed * dt / 0.28;
       bike.frontWheel.rotation.x += wheelSpin;
       bike.rearWheel.rotation.x += wheelSpin;
-      bike.brakeLightMat.emissiveIntensity = input.brake ? 2.8 : 0.5;
+      bike.brakeLightMat.emissiveIntensity = input.brake ? 3.2 : 0.7;
+      if (bike.tailGlow) bike.tailGlow.material.opacity = input.brake ? 0.95 : 0.45;
 
-      // Animate Gojek Driver (Anti-NPC Anti-Kaku!)
+      // Animate 14-Joint Realistic Gojek Driver (with throttle wrist twist!)
       const speedKmh = Math.abs(phys.speed * 3.6);
-      window.OjolVehicles.animateDriver(bike.driverRig, dt, elapsed, speedKmh, phys.steer, phys.lean);
+      window.OjolVehicles.animateDriver(bike.driverRig, dt, elapsed, speedKmh, phys.steer, phys.lean, input.gas);
 
-      // Update Engine Audio
+      // Update Tire Water Splash Spray when riding in rain!
+      tireSplash.update(dt, bike.group.position, phys.heading, phys.speed, world.state.rainLevel, phys.steer);
+
       window.OjolAudio.updateEngine(speedKmh, input.gas, input.brake);
-
-      // Update Orders
       updateOrders(dt, elapsed);
 
-      // Pit stop check
       currentPitStop = world.getNearestPitStop(bike.group.position.x, bike.group.position.z);
       if (currentPitStop && speedKmh < 18) {
         pitstopPrompt.classList.remove('hidden');
@@ -863,19 +894,24 @@
       }
     }
 
-    // 2. Update World (Weather, Day-Night, Trains, Traffic, Crowded Pedestrians)
+    // Update Ultra HD World
     const env = world.update(dt, elapsed, bike.group.position, window.OjolAudio);
-    bike.headlightSpot.intensity = (env.isNight || world.state.rainLevel > 0.3) ? 3.8 : 0.0;
+    const lightsOn = env.isNight || world.state.rainLevel > 0.3;
+    bike.headlightSpot.intensity = lightsOn ? 4.4 : 0.0;
+    if (bike.headGlows) {
+      for (let i = 0; i < bike.headGlows.length; i++) {
+        bike.headGlows[i].material.opacity = lightsOn ? 0.9 : 0.32;
+      }
+    }
 
-    // 3. Smooth Dynamic Camera Follow
+    // Dynamic Camera Follow + Cinematic Speed FOV
     const sinH = Math.sin(phys.heading);
     const cosH = Math.cos(phys.heading);
     if (phys.camMode === 0) {
-      const dist = 5.4 + Math.min(1.6, Math.abs(phys.speed) * 0.06);
-      camTargetPos.set(bike.group.position.x - sinH * dist, 2.55, bike.group.position.z - cosH * dist);
+      const dist = 5.3 + Math.min(1.6, Math.abs(phys.speed) * 0.06);
+      camTargetPos.set(bike.group.position.x - sinH * dist, 2.50, bike.group.position.z - cosH * dist);
       camLookAt.set(bike.group.position.x + sinH * 6, 1.35, bike.group.position.z + cosH * 6);
     } else if (phys.camMode === 1) {
-      // First-Person Gojek Helmet POV
       camTargetPos.set(bike.group.position.x + sinH * 0.12, 1.56, bike.group.position.z + cosH * 0.12);
       camLookAt.set(bike.group.position.x + sinH * 15, 1.38, bike.group.position.z + cosH * 15);
     } else {
@@ -886,7 +922,13 @@
     camera.position.lerp(camTargetPos, phys.camMode === 1 ? 0.65 : Math.min(1, dt * 8.5));
     camera.lookAt(camLookAt);
 
-    // 4. Update HUD (Throttled nicely to 10Hz for peak Android FPS)
+    const targetFov = 60 + Math.min(11, Math.abs(phys.speed) * 0.35) + (input.boost ? 4 : 0);
+    if (Math.abs(targetFov - camera.fov) > 0.05) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+      camera.updateProjectionMatrix();
+    }
+
+    // Throttled 10Hz HUD updates
     hudTick += dt;
     if (hudTick >= 0.1) {
       hudTick = 0;
@@ -914,6 +956,16 @@
     }
 
     renderer.render(scene, camera);
+  }
+
+  // Signal Splash Screen that 3D Ultra HD Engine is 100% loaded & ready!
+  const startBtn = document.getElementById('btn-start-game');
+  if (startBtn) {
+    startBtn.disabled = false;
+    startBtn.textContent = 'MULAI NARIK ULTRA HD';
+  }
+  if (splashInfo) {
+    splashInfo.textContent = `✅ 3D Engine Siap • ${deviceProfile.model || 'Android'} (${deviceProfile.tier.toUpperCase()})`;
   }
 
   requestAnimationFrame(tick);

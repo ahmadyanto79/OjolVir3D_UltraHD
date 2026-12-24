@@ -406,7 +406,7 @@
     rearWheel.position.set(0, 0.28, -0.58);
     bikeBody.add(rearWheel);
 
-    const driverRig = createGojekDriver();
+    const driverRig = window.OjolCharacters ? window.OjolCharacters.createRealisticGojekDriver() : createGojekDriver();
     bikeBody.add(driverRig.group);
 
     const pillionAnchor = new THREE.Group();
@@ -847,10 +847,10 @@
   window.OjolVehicles = {
     getTextures,
     createHondaBeat2026,
-    createGojekDriver,
-    animateDriver,
-    createHumanCharacter,
-    animateHuman,
+    createGojekDriver: () => window.OjolCharacters ? window.OjolCharacters.createRealisticGojekDriver() : createGojekDriver(),
+    animateDriver: (rig, dt, time, speedKmh, steer, lean, throttle) => window.OjolCharacters ? window.OjolCharacters.animateRealisticDriver(rig, dt, time, speedKmh, steer, lean, throttle) : animateDriver(rig, dt, time, speedKmh, steer, lean),
+    createHumanCharacter: (opts) => window.OjolCharacters ? window.OjolCharacters.createRealisticHuman(opts) : createHumanCharacter(opts),
+    animateHuman: (ch, time, state, opts) => window.OjolCharacters ? window.OjolCharacters.animateRealisticHuman(ch, time, state, opts) : animateHuman(ch, time, state),
     createTrafficVehicle,
     createKRLTrain,
     createPTKAITrain

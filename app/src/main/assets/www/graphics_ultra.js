@@ -1,4 +1,22 @@
 (function () {
+  function setTexSRGB(tex) {
+    if (!tex) return;
+    if ('colorSpace' in tex && THREE.SRGBColorSpace) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+    } else if (THREE.sRGBEncoding !== undefined) {
+      tex.encoding = THREE.sRGBEncoding;
+    }
+  }
+
+  function setRendererSRGB(renderer) {
+    if (!renderer) return;
+    if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) {
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+    } else if (THREE.sRGBEncoding !== undefined) {
+      renderer.outputEncoding = THREE.sRGBEncoding;
+    }
+  }
+
   function makeCanvasTex(w, h, drawFn, opts) {
     const o = opts || {};
     const c = document.createElement('canvas');
@@ -7,7 +25,7 @@
     const ctx = c.getContext('2d');
     drawFn(ctx, w, h);
     const tex = new THREE.CanvasTexture(c);
-    if (!o.linear) tex.colorSpace = THREE.SRGBColorSpace;
+    if (!o.linear) setTexSRGB(tex);
     tex.wrapS = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     tex.wrapT = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     if (o.repeatX && o.repeatY) tex.repeat.set(o.repeatX, o.repeatY);
@@ -463,8 +481,9 @@
 
   // Dynamic Procedural IBL Environment Map for Photorealistic Reflections (PMREM)
   function createIBLManager(renderer, scene) {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    pmrem.compileEquirectangularShader();
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem.compileEquirectangularShader();
 
     const envMaps = {};
 
@@ -499,7 +518,7 @@
       }
 
       const eqTex = new THREE.CanvasTexture(c);
-      eqTex.colorSpace = THREE.SRGBColorSpace;
+      setTexSRGB(eqTex);
       eqTex.mapping = THREE.EquirectangularReflectionMapping;
       const rt = pmrem.fromEquirectangular(eqTex);
       eqTex.dispose();
@@ -518,8 +537,11 @@
       scene.environment = envMaps[key];
     }
 
-    setPreset('day');
-    return { setPreset };
+      setPreset('day');
+      return { setPreset };
+    } catch (e) {
+      return { setPreset: function () {} };
+    }
   }
 
   // Custom GLSL Physically-Inspired Atmospheric Sky Dome + Sun Halo + Twinkling Stars
@@ -641,10 +663,174 @@
     };
   }
 
+
+  // Dynamic 3D Motorcycle Tire Water Splash & Road Mist System (Active when raining!)
+  function createTireSplashSystem(scene) {
+    const COUNT = 260;
+    const positions = new Float32Array(COUNT * 3);
+    const velocities = new Float32Array(COUNT * 3);
+    const ages = new Float32Array(COUNT);
+    const maxAges = new Float32Array(COUNT);
+
+    for (let i = 0; i < COUNT; i++) {
+      ages[i] = 99;
+      maxAges[i] = 0.5;
+      positions[i * 3 + 1] = -20;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+    const tex = getUltraPBRTextures().glowSprite;
+    const mat = new THREE.PointsMaterial({
+      map: tex,
+      color: 0xdcf4ff,
+      size: 0.34,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+      blending: THREE.NormalBlending
+    });
+
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    scene.add(points);
+
+    let cursor = 0;
+
+    function emitDrop(x, y, z, vx, vy, vz, life) {
+      const idx = cursor;
+      cursor = (cursor + 1) % COUNT;
+      positions[idx * 3] = x;
+      positions[idx * 3 + 1] = y;
+      positions[idx * 3 + 2] = z;
+      velocities[idx * 3] = vx;
+      velocities[idx * 3 + 1] = vy;
+      velocities[idx * 3 + 2] = vz;
+      ages[idx] = 0;
+      maxAges[idx] = life;
+    }
+
+    function update(dt, bikePos, heading, speedMs, rainLevel, steer) {
+      const absSpeed = Math.abs(speedMs);
+      const sinH = Math.sin(heading);
+      const cosH = Math.cos(heading);
+      const rightX = cosH;
+      const rightZ = -sinH;
+
+      // Emit water spray rooster-tail from rear & front Honda BeAT 2026 tires when riding on wet asphalt
+      if (rainLevel > 0.12 && absSpeed > 2.2) {
+        const emitCount = Math.min(10, Math.floor(absSpeed * 0.45 * (0.4 + rainLevel)));
+        for (let e = 0; e < emitCount; e++) {
+          const isRear = e % 3 !== 0;
+          const zOff = isRear ? -0.68 : 0.66;
+          const sx = bikePos.x + sinH * zOff + (Math.random() - 0.5) * 0.14;
+          const sz = bikePos.z + cosH * zOff + (Math.random() - 0.5) * 0.14;
+          const sideSpray = (Math.random() - 0.5) * (isRear ? 2.4 : 3.2) - steer * 1.4;
+          const backSpeed = isRear ? -absSpeed * (0.38 + Math.random() * 0.32) : -absSpeed * 0.15;
+          const vx = sinH * backSpeed + rightX * sideSpray;
+          const vz = cosH * backSpeed + rightZ * sideSpray;
+          const vy = (isRear ? 1.4 : 0.85) + Math.random() * (absSpeed * 0.11);
+          emitDrop(sx, 0.12, sz, vx, vy, vz, 0.28 + Math.random() * 0.28);
+        }
+      }
+
+      let activeAny = false;
+      for (let i = 0; i < COUNT; i++) {
+        if (ages[i] < maxAges[i]) {
+          activeAny = true;
+          ages[i] += dt;
+          positions[i * 3] += velocities[i * 3] * dt;
+          positions[i * 3 + 1] += velocities[i * 3 + 1] * dt;
+          positions[i * 3 + 2] += velocities[i * 3 + 2] * dt;
+          velocities[i * 3 + 1] -= 9.8 * dt;
+          if (positions[i * 3 + 1] < 0.05) {
+            positions[i * 3 + 1] = 0.05;
+            velocities[i * 3 + 1] *= -0.18;
+          }
+        } else if (positions[i * 3 + 1] > -10) {
+          positions[i * 3 + 1] = -20;
+        }
+      }
+      points.visible = activeAny;
+      if (activeAny) {
+        geo.attributes.position.needsUpdate = true;
+        mat.opacity = 0.35 + rainLevel * 0.4;
+      }
+    }
+
+    return { update };
+  }
+
+  // Mirror-Like Wet Puddles Reflecting Sky & City Building Lights on Asphalt During Rain
+  function createWetPuddleReflections(scene, roadCoords) {
+    const group = new THREE.Group();
+    const puddleMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0d1b2a,
+      roughness: 0.03,
+      metalness: 0.88,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 2.6,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false
+    });
+
+    // Organic puddle geometry (irregular oval)
+    const shape = new THREE.Shape();
+    shape.moveTo(-2.2, 0);
+    shape.bezierCurveTo(-2.4, 1.5, -0.4, 2.3, 1.4, 1.8);
+    shape.bezierCurveTo(2.9, 1.3, 2.8, -1.1, 1.1, -1.9);
+    shape.bezierCurveTo(-0.7, -2.4, -2.0, -1.5, -2.2, 0);
+    const puddleGeo = new THREE.ShapeGeometry(shape, 10);
+
+    const puddles = [];
+    for (let i = 0; i < 32; i++) {
+      const m = new THREE.Mesh(puddleGeo, puddleMat);
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = Math.random() * Math.PI * 2;
+      const sx = 0.75 + Math.random() * 1.15;
+      const sz = 0.85 + Math.random() * 1.6;
+      m.scale.set(sx, sz, 1);
+      m.position.set(0, 0.092, -9999);
+      group.add(m);
+      puddles.push(m);
+    }
+    scene.add(group);
+
+    function update(playerPos, rainLevel, isNight) {
+      const targetOp = rainLevel > 0.08 ? Math.min(0.76, rainLevel * 0.78) : 0.0;
+      puddleMat.opacity = targetOp;
+      group.visible = targetOp > 0.02;
+      if (!group.visible) return;
+
+      // Reflect bright sky or warm city building neon glow at night
+      puddleMat.color.setHex(isNight ? 0x1e2c42 : 0x3b5978);
+      puddleMat.envMapIntensity = isNight ? 2.9 : 2.3;
+
+      const nearestX = roadCoords.reduce((a, b) => Math.abs(b - playerPos.x) < Math.abs(a - playerPos.x) ? b : a);
+      for (let i = 0; i < puddles.length; i++) {
+        const p = puddles[i];
+        const dist = Math.hypot(p.position.x - playerPos.x, p.position.z - playerPos.z);
+        if (dist > 140) {
+          p.position.x = nearestX + (Math.random() - 0.5) * 11.0;
+          p.position.z = playerPos.z + (Math.random() - 0.5) * 210;
+        }
+      }
+    }
+
+    return { update };
+  }
+
   window.OjolUltraGFX = {
+    setTexSRGB,
+    setRendererSRGB,
     getUltraPBRTextures,
     createGlowSprite,
     createIBLManager,
-    createSkyDome
+    createSkyDome,
+    createTireSplashSystem,
+    createWetPuddleReflections
   };
 })();

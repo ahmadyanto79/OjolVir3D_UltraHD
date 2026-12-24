@@ -9,7 +9,7 @@
     const ctx = c.getContext('2d');
     drawFn(ctx, w, h);
     const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    if (window.OjolUltraGFX && window.OjolUltraGFX.setTexSRGB) window.OjolUltraGFX.setTexSRGB(tex); else if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
     tex.anisotropy = 4;
     return tex;
   }

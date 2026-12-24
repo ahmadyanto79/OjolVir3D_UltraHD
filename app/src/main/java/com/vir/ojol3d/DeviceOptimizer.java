@@ -7,8 +7,8 @@ import android.os.Build;
 import org.json.JSONObject;
 
 /**
- * Evaluates Android device RAM and CPU cores to configure Ultra HD PBR rendering,
- * shadow resolution, reflection intensity, and crowd density smoothly.
+ * Evaluates Android device RAM and CPU cores to configure Ultra HD Max PBR rendering,
+ * shadow resolution, reflection intensity, and realistic living crowd density smoothly.
  */
 public class DeviceOptimizer {
 
@@ -36,27 +36,34 @@ public class DeviceOptimizer {
             int pedestrianCount;
             int trafficCount;
 
-            if (ramGb >= 5.5 && cores >= 8) {
-                tier = "ultra";
+            if (ramGb >= 7.5 && cores >= 8) {
+                tier = "ultrahd";
                 maxDpr = 2.0;
                 shadows = true;
                 shadowSize = 2048;
-                pedestrianCount = 74;
+                pedestrianCount = 72;
                 trafficCount = 34;
+            } else if (ramGb >= 5.5 && cores >= 8) {
+                tier = "ultra";
+                maxDpr = 1.75;
+                shadows = true;
+                shadowSize = 1536;
+                pedestrianCount = 60;
+                trafficCount = 28;
             } else if (ramGb >= 3.5 && cores >= 6) {
                 tier = "high";
-                maxDpr = 1.5;
+                maxDpr = 1.35;
                 shadows = true;
                 shadowSize = 1024;
-                pedestrianCount = 56;
-                trafficCount = 26;
+                pedestrianCount = 46;
+                trafficCount = 22;
             } else {
                 tier = "lite";
-                maxDpr = 1.1;
+                maxDpr = 0.95;
                 shadows = false;
                 shadowSize = 512;
-                pedestrianCount = 38;
-                trafficCount = 18;
+                pedestrianCount = 32;
+                trafficCount = 16;
             }
 
             JSONObject json = new JSONObject();
@@ -71,7 +78,7 @@ public class DeviceOptimizer {
             json.put("model", Build.MODEL != null ? Build.MODEL : "Android");
             return json.toString();
         } catch (Exception e) {
-            return "{\"tier\":\"ultra\",\"maxDpr\":1.75,\"shadows\":true,\"shadowSize\":2048,\"pedestrians\":64,\"traffic\":30}";
+            return "{\"tier\":\"ultra\",\"maxDpr\":1.75,\"shadows\":true,\"shadowSize\":1536,\"pedestrians\":56,\"traffic\":26}";
         }
     }
 }

@@ -26,13 +26,32 @@
     { name: 'Stasiun Bekasi', x: 720, z: 318, axis: 'x', line: 'KRL & PT KAI Jarak Jauh' }
   ];
 
+  const MINIMARKETS = [
+    { type: 'indomaret', name: 'Indomaret Thamrin Monas', x: -23.5, z: 68, rotY: Math.PI / 2 },
+    { type: 'alfamart',  name: 'Alfamart Thamrin Monas',  x: 23.5,  z: 116, rotY: -Math.PI / 2 },
+    { type: 'indomaret', name: 'Indomaret Manggarai',     x: -23.5, z: 486, rotY: Math.PI / 2 },
+    { type: 'alfamart',  name: 'Alfamart SCBD Blok M',    x: 23.5,  z: 612, rotY: -Math.PI / 2 },
+    { type: 'indomaret', name: 'Indomaret Margonda Depok',x: -23.5, z: 1020, rotY: Math.PI / 2 },
+    { type: 'alfamart',  name: 'Alfamart Margonda Raya',  x: 23.5,  z: 1144, rotY: -Math.PI / 2 },
+    { type: 'indomaret', name: 'Indomaret Pajajaran Bogor',x: -23.5, z: 1520, rotY: Math.PI / 2 },
+    { type: 'alfamart',  name: 'Alfamart BSD Tangerang',  x: -648,  z: 383.5, rotY: Math.PI },
+    { type: 'indomaret', name: 'Indomaret Summarecon Bekasi', x: 648, z: 383.5, rotY: Math.PI },
+    { type: 'alfamart',  name: 'Alfamart Kuta Bali',      x: -23.5, z: -1540, rotY: Math.PI / 2 }
+  ];
+
   const PIT_STOPS = [
     { type: 'spbu', name: 'SPBU Pertamina Thamrin', x: -26, z: 180 },
     { type: 'warteg', name: 'Warteg Bahari Blok M', x: 26, z: 720 },
     { type: 'spbu', name: 'SPBU Pertamina Margonda', x: -26, z: 1260 },
     { type: 'spbu', name: 'SPBU Tol Bekasi', x: 540, z: 386 },
     { type: 'warteg', name: 'Warteg Nusantara BSD', x: -540, z: 386 },
-    { type: 'spbu', name: 'SPBU Trans-Nusantara Bali', x: 26, z: -1440 }
+    { type: 'spbu', name: 'SPBU Trans-Nusantara Bali', x: 26, z: -1440 },
+    ...MINIMARKETS.map((m) => ({
+      type: m.type,
+      name: m.name,
+      x: m.x + Math.sin(m.rotY) * 8.2,
+      z: m.z + Math.cos(m.rotY) * 8.2
+    }))
   ];
 
   function createSignTexture(title, subtitle, bg, fg) {
@@ -72,29 +91,38 @@
     const skyDome = window.OjolUltraGFX.createSkyDome(scene);
     const wetPuddles = window.OjolUltraGFX.createWetPuddleReflections(scene, ROAD_COORDS);
 
-    // 2. Physically-Inspired Lighting & High-Res Shadow Map
-    const hemiLight = new THREE.HemisphereLight(0xbde0fe, 0x3b4d3b, 0.72);
+    // 2. Physically-Inspired 3-Point Outdoor Lighting Rig & Razor-Sharp Shadow Map
+    const hemiLight = new THREE.HemisphereLight(0xcbe8ff, 0x384a36, 0.76);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff5dc, 1.45);
+    const sunLight = new THREE.DirectionalLight(0xfff6e0, 1.68);
     sunLight.position.set(160, 240, 120);
     if (profile.shadows) {
-      const sSize = profile.shadowSize || 1536;
+      const sSize = profile.shadowSize || 2048;
       sunLight.castShadow = true;
       sunLight.shadow.mapSize.set(sSize, sSize);
-      sunLight.shadow.camera.near = 15;
-      sunLight.shadow.camera.far = 420;
-      const d = 100;
+      sunLight.shadow.camera.near = 12;
+      sunLight.shadow.camera.far = 380;
+      // Tighter frustum concentrates 2048px shadow texels right around the player for ultra-sharp shadows!
+      const d = 76;
       sunLight.shadow.camera.left = -d;
       sunLight.shadow.camera.right = d;
       sunLight.shadow.camera.top = d;
       sunLight.shadow.camera.bottom = -d;
-      sunLight.shadow.bias = -0.0004;
+      sunLight.shadow.bias = -0.0003;
+      sunLight.shadow.normalBias = 0.035;
     }
     scene.add(sunLight);
     scene.add(sunLight.target);
 
-    scene.fog = new THREE.FogExp2(0x9bd0f5, 0.0019);
+    // Subtle cool sky rim-fill light opposite the sun for crisp 3D depth on trees, cars & buildings
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.34);
+    rimLight.position.set(-140, 95, -120);
+    scene.add(rimLight);
+    scene.add(rimLight.target);
+
+    // Crystal-clear tropical atmosphere (subtle distant blue perspective without washing out foreground sharpness!)
+    scene.fog = new THREE.FogExp2(0x9bd0f5, 0.00082);
 
     // 3. Massive PBR Terrain Ground
     const groundMat = new THREE.MeshStandardMaterial({
@@ -308,7 +336,7 @@
     const sharedDeckGeo = new THREE.BoxGeometry(FLY_WIDTH, 0.88, FLY_LEN);
     const sharedGirderGeo = new THREE.BoxGeometry(8.2, 0.92, FLY_LEN);
     const sharedAsphaltGeo = new THREE.PlaneGeometry(FLY_WIDTH - 0.9, FLY_LEN);
-    const sharedBarrierGeo = new THREE.BoxGeometry(0.46, 1.05, FLY_LEN);
+    const sharedBarrierGeo = new THREE.BoxGeometry(0.44, 0.74, FLY_LEN);
     const sharedRailGeo = new THREE.BoxGeometry(0.14, 0.18, FLY_LEN);
 
     flyoverCorridors.forEach((fc) => {
@@ -340,11 +368,11 @@
       [-1, 1].forEach((side) => {
         const bx = side * (FLY_WIDTH / 2 - 0.24);
         const barrier = new THREE.Mesh(sharedBarrierGeo, flyPierMat);
-        barrier.position.set(bx, fc.deckY + 0.92, 0);
+        barrier.position.set(bx, fc.deckY + 0.78, 0);
         fg.add(barrier);
 
         const rail = new THREE.Mesh(sharedRailGeo, flyGuardrailMat);
-        rail.position.set(bx, fc.deckY + 1.56, 0);
+        rail.position.set(bx, fc.deckY + 1.28, 0);
         fg.add(rail);
       });
 
@@ -497,37 +525,124 @@
       worldGroup.add(sg);
     });
 
-    // 7. Animated Railway Crossing Gates (Palang Pintu Kereta Api)
-    const gateRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 });
-    const gateWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+    // 7. ULTRA REALISTIC ANIMATED RAILWAY CROSSING GATES (Palang Pintu Kereta Api JPL — KRL & PT KAI!)
+    const gateArmMat = new THREE.MeshStandardMaterial({
+      map: tex.gateStripe,
+      roughness: 0.32,
+      metalness: 0.15
+    });
+    const gateBoxMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.42, metalness: 0.25 });
+    const gateDarkMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55, metalness: 0.45 });
+    const gateSteelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.75 });
+    const jplSignMat = new THREE.MeshBasicMaterial({ map: tex.jplCrossSign });
+    const jplWallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 });
+    const jplRoofMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.40 });
+    const jplTrimMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
+    const jplGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x1e293b, roughness: 0.08, metalness: 0.85, clearcoat: 1.0 });
 
-    [0, 360, 720, 1080].forEach((rz) => {
+    function buildRailwayCrossing(cx, cz, railAxis, trainIndex) {
       const crossing = new THREE.Group();
-      crossing.position.set(32, 0, rz);
+      crossing.position.set(cx, 0, cz);
+      // railAxis === 'z' -> KRL runs N-S, crossing E-W road (rotation.y = 0)
+      // railAxis === 'x' -> PT KAI runs E-W, crossing N-S road (rotation.y = Math.PI / 2)
+      if (railAxis === 'x') crossing.rotation.y = Math.PI / 2;
 
       const posts = [];
-      [-10.5, 10.5].forEach((sideX) => {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.8, 0.45), gateWhiteMat);
-        post.position.set(sideX, 1.4, -9.2);
-        crossing.add(post);
+      [-10.4, 10.4].forEach((sideX) => {
+        // Heavy yellow-black JPL mechanical base housing
+        const baseBox = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.35, 0.95), gateBoxMat);
+        baseBox.position.set(sideX, 0.68, -8.8);
+        baseBox.castShadow = true;
+        crossing.add(baseBox);
 
+        const baseStripe = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.24, 0.98), gateDarkMat);
+        baseStripe.position.set(sideX, 0.30, -8.8);
+        crossing.add(baseStripe);
+
+        // Tall steel signal mast with St. Andrew's cross "AWAS KERETA" sign
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.13, 4.6, 8), gateSteelMat);
+        mast.position.set(sideX, 2.3, -8.8);
+        crossing.add(mast);
+
+        const signBoard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 1.15), jplSignMat);
+        signBoard.position.set(sideX, 3.85, -8.8);
+        crossing.add(signBoard);
+
+        // Dual alternating red warning lamps + additive glow halos
+        const lampMatA = new THREE.MeshBasicMaterial({ color: 0x450a0a });
+        const lampMatB = new THREE.MeshBasicMaterial({ color: 0x450a0a });
+        const lampBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 1.05), gateDarkMat);
+        lampBar.position.set(sideX, 2.95, -8.8);
+        crossing.add(lampBar);
+
+        const bulbA = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lampMatA);
+        bulbA.position.set(sideX, 2.95, -8.42);
+        const bulbB = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lampMatB);
+        bulbB.position.set(sideX, 2.95, -9.18);
+        const glowA = window.OjolUltraGFX.createGlowSprite(0xff2222, 2.2, 0.0);
+        glowA.position.set(sideX, 2.95, -8.42);
+        const glowB = window.OjolUltraGFX.createGlowSprite(0xff2222, 2.2, 0.0);
+        glowB.position.set(sideX, 2.95, -9.18);
+        crossing.add(bulbA, bulbB, glowA, glowB);
+
+        // Animated Red-White Striped Barrier Arm spanning the FULL 16m road width!
         const armPivot = new THREE.Group();
-        armPivot.position.set(sideX, 1.6, -9.2);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 15.5), gateRedMat);
-        arm.position.set(0, 0, 7.6);
+        armPivot.position.set(sideX, 1.28, -8.65);
+        armPivot.rotation.x = -Math.PI / 2.12; // starts open upright
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 16.8), gateArmMat);
+        arm.position.set(0, 0, 8.2);
+        arm.castShadow = true;
         armPivot.add(arm);
+
+        // Hanging skirt warning reflectors along barrier
+        const counterweight = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 1.25), gateDarkMat);
+        counterweight.position.set(0, 0, -0.85);
+        armPivot.add(counterweight);
+
+        // Center arm LED warning lamp
+        const armLedMat = new THREE.MeshBasicMaterial({ color: 0x450a0a });
+        const armLed = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), armLedMat);
+        armLed.position.set(0, 0.16, 8.4);
+        armPivot.add(armLed);
+
         crossing.add(armPivot);
-
-        const lampMat = new THREE.MeshBasicMaterial({ color: 0x450a0a });
-        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), lampMat);
-        lamp.position.set(sideX, 2.95, -9.2);
-        crossing.add(lamp);
-
-        posts.push({ armPivot, lampMat });
+        posts.push({ armPivot, lampMatA, lampMatB, glowA, glowB, armLedMat });
       });
 
+      // Authentic Indonesian Pos Penjaga JPL (Guard House beside the tracks)
+      const booth = new THREE.Group();
+      booth.position.set(-12.8, 0, -11.6);
+      const bBody = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.8, 2.8), jplWallMat);
+      bBody.position.y = 1.4;
+      const bWin = new THREE.Mesh(new THREE.BoxGeometry(3.26, 1.1, 2.1), jplGlassMat);
+      bWin.position.y = 1.85;
+      const bTrim = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.28, 2.92), jplTrimMat);
+      bTrim.position.y = 2.75;
+      const bRoof = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.36, 3.5), jplRoofMat);
+      bRoof.position.y = 3.05;
+      booth.add(bBody, bWin, bTrim, bRoof);
+      crossing.add(booth);
+
       worldGroup.add(crossing);
-      crossings.push({ x: 32, z: rz, posts, closed: false });
+      crossings.push({
+        x: cx,
+        z: cz,
+        railAxis,
+        trainIndex,
+        posts,
+        closed: false
+      });
+    }
+
+    // Build crossings at EVERY road-rail intersection on KRL N-S track (x = 32)
+    [-360, 0, 360, 720, 1080, 1260, 1620].forEach((rz) => {
+      buildRailwayCrossing(32, rz, 'z', 0);
+    });
+
+    // Build crossings at EVERY road-rail intersection on PT KAI CC201 E-W track (z = 328)
+    [-720, -360, 0, 360, 720, 1260].forEach((rx) => {
+      buildRailwayCrossing(rx, 328, 'x', 1);
     });
 
     // 8. Working 3-Color Traffic Lights
@@ -795,6 +910,7 @@
 
     // 10. SPBU Pertamina & Warteg Pit Stops
     PIT_STOPS.forEach((ps) => {
+      if (ps.type === 'indomaret' || ps.type === 'alfamart') return;
       const g = new THREE.Group();
       g.position.set(ps.x, 0, ps.z);
       const isSpbu = ps.type === 'spbu';
@@ -825,6 +941,219 @@
       g.add(ring);
 
       worldGroup.add(g);
+    });
+
+    // 10b. ULTRA REALISTIC 3D INDOMARET & ALFAMART MINIMARKETS (PBR Fascia, Glowing Interior Glass, ATM, Freezer, Terrace & Pylon Totem)
+    const minimarketEmissiveMats = [];
+    const mmWallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72 });
+    const mmApronMat = new THREE.MeshStandardMaterial({ color: 0xb8c0c8, bumpMap: tex.sidewalkBump, bumpScale: 0.04, roughness: 0.86 });
+    const mmRoofMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.78 });
+    const mmMetalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.38 });
+    const mmAtmMat = new THREE.MeshStandardMaterial({ map: tex.atmScreenTex, emissive: 0x1e40af, emissiveIntensity: 0.25, roughness: 0.35 });
+    const mmConeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
+    const mmWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.50 });
+    const mmBlueMat = new THREE.MeshStandardMaterial({ color: 0x004a99, roughness: 0.42 });
+    const mmRedMat = new THREE.MeshStandardMaterial({ color: 0xd91c24, roughness: 0.42 });
+    const mmYellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 });
+    const mmCanopyLightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    const indoFasciaMat = new THREE.MeshStandardMaterial({
+      map: tex.indomaretFascia,
+      emissive: 0xffffff,
+      emissiveMap: tex.indomaretFasciaEmissive,
+      emissiveIntensity: 0.22,
+      roughness: 0.28,
+      metalness: 0.12
+    });
+    const alfaFasciaMat = new THREE.MeshStandardMaterial({
+      map: tex.alfamartFascia,
+      emissive: 0xffffff,
+      emissiveMap: tex.alfamartFasciaEmissive,
+      emissiveIntensity: 0.22,
+      roughness: 0.28,
+      metalness: 0.12
+    });
+    const indoGlassMat = new THREE.MeshPhysicalMaterial({
+      map: tex.indomaretStorefront,
+      emissive: 0xfff8eb,
+      emissiveMap: tex.indomaretStorefrontEmissive,
+      emissiveIntensity: 0.25,
+      roughness: 0.14,
+      metalness: 0.18,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.4
+    });
+    const alfaGlassMat = new THREE.MeshPhysicalMaterial({
+      map: tex.alfamartStorefront,
+      emissive: 0xfff4e0,
+      emissiveMap: tex.alfamartStorefrontEmissive,
+      emissiveIntensity: 0.25,
+      roughness: 0.14,
+      metalness: 0.18,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.4
+    });
+    const indoTotemMat = new THREE.MeshStandardMaterial({
+      map: tex.totemIndomaret,
+      emissive: 0xffffff,
+      emissiveMap: tex.totemIndomaret,
+      emissiveIntensity: 0.18,
+      roughness: 0.32
+    });
+    const alfaTotemMat = new THREE.MeshStandardMaterial({
+      map: tex.totemAlfamart,
+      emissive: 0xffffff,
+      emissiveMap: tex.totemAlfamart,
+      emissiveIntensity: 0.18,
+      roughness: 0.32
+    });
+    minimarketEmissiveMats.push(indoFasciaMat, alfaFasciaMat, indoGlassMat, alfaGlassMat, indoTotemMat, alfaTotemMat);
+
+    MINIMARKETS.forEach((mm) => {
+      const isIndo = mm.type === 'indomaret';
+      const brandAccentMat = isIndo ? mmBlueMat : mmRedMat;
+      const g = new THREE.Group();
+      g.position.set(mm.x, 0, mm.z);
+      g.rotation.y = mm.rotY;
+
+      // 1. Concrete Front Parking Apron & Painted Bay Lines (extends +Z toward the road!)
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.18, 8.6), mmApronMat);
+      apron.position.set(0, 0.09, 6.2);
+      apron.receiveShadow = true;
+      g.add(apron);
+
+      [-4.2, -1.4, 1.4, 4.2].forEach((lx) => {
+        const line = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 4.4), mmWhiteMat);
+        line.position.set(lx, 0.195, 7.2);
+        g.add(line);
+      });
+
+      // Raised tiled entrance porch terrace
+      const terrace = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.32, 2.8), mmWhiteMat);
+      terrace.position.set(0, 0.16, 3.2);
+      terrace.receiveShadow = true;
+      g.add(terrace);
+
+      // 2. Main Minimarket Building Body (14m wide x 4.6m tall x 8.4m deep)
+      const body = new THREE.Mesh(new THREE.BoxGeometry(14.0, 4.6, 8.4), mmWallMat);
+      body.position.set(0, 2.3, -1.8);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      g.add(body);
+
+      const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(14.4, 0.35, 8.8), mmRoofMat);
+      roofSlab.position.set(0, 4.78, -1.8);
+      g.add(roofSlab);
+
+      // 3. Panoramic Illuminated Glass Storefront (bright shelves + double sliding doors + promo posters)
+      const storefront = new THREE.Mesh(
+        new THREE.PlaneGeometry(13.2, 3.75),
+        isIndo ? indoGlassMat : alfaGlassMat
+      );
+      storefront.position.set(0, 2.22, 2.44);
+      g.add(storefront);
+
+      // 4. Cantilevered Front Canopy Overhang + Recessed LED Ceiling Downlights + Iconic Wrap-Around Fascia Signboard!
+      const canopyDeck = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.28, 3.4), mmWhiteMat);
+      canopyDeck.position.set(0, 4.18, 3.6);
+      g.add(canopyDeck);
+
+      [-4.8, -1.6, 1.6, 4.8].forEach((lx) => {
+        const downlight = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.38), mmCanopyLightMat);
+        downlight.position.set(lx, 4.03, 3.6);
+        g.add(downlight);
+      });
+
+      // Twin Front Canopy Pillars (with brand accent stripes)
+      [-6.8, 6.8].forEach((px) => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 4.0, 0.42), mmWhiteMat);
+        pillar.position.set(px, 2.15, 4.95);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, 0.45), brandAccentMat);
+        stripe.position.set(px, 1.1, 4.95);
+        g.add(pillar, stripe);
+      });
+
+      // Signature Glowing Front & Side Fascia Parapet Signboard
+      const fasciaFront = new THREE.Mesh(
+        new THREE.BoxGeometry(14.9, 2.05, 0.36),
+        isIndo ? indoFasciaMat : alfaFasciaMat
+      );
+      fasciaFront.position.set(0, 5.25, 5.15);
+      g.add(fasciaFront);
+
+      [-7.35, 7.35].forEach((sx) => {
+        const sideFascia = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.05, 11.4), brandAccentMat);
+        sideFascia.position.set(sx, 5.25, -0.4);
+        const yellowBand = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 11.42), mmYellowMat);
+        yellowBand.position.set(sx, 4.68, -0.4);
+        g.add(sideFascia, yellowBand);
+      });
+
+      // 5. Realistic Terrace Details: ATM 24 Jam Booth, Outdoor Ice Cream Freezer, Seating Tables, Cones & Outdoor AC Units
+      const atm = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.15, 0.95), [
+        brandAccentMat, brandAccentMat, brandAccentMat, brandAccentMat, mmAtmMat, brandAccentMat
+      ]);
+      atm.position.set(-5.4, 1.38, 3.05);
+      g.add(atm);
+
+      const freezer = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.95, 0.85), mmWhiteMat);
+      freezer.position.set(4.9, 0.78, 3.0);
+      const fTrim = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.22, 0.88), brandAccentMat);
+      fTrim.position.set(4.9, 0.48, 3.0);
+      g.add(freezer, fTrim);
+
+      // Classic tongkrongan terrace table + 2 stools
+      const tblTop = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.06, 12), brandAccentMat);
+      tblTop.position.set(2.9, 0.96, 3.6);
+      const tblLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.16, 0.72, 8), mmMetalMat);
+      tblLeg.position.set(2.9, 0.60, 3.6);
+      g.add(tblTop, tblLeg);
+      [-0.65, 0.65].forEach((ox) => {
+        const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 0.46, 8), mmYellowMat);
+        stool.position.set(2.9 + ox, 0.55, 3.6);
+        g.add(stool);
+      });
+
+      // Orange parking cones
+      [-5.6, 5.6].forEach((cx) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.58, 8), mmConeMat);
+        cone.position.set(cx, 0.48, 8.9);
+        g.add(cone);
+      });
+
+      // 2 Outdoor AC Condenser Units mounted on side wall
+      [-0.8, 1.0].forEach((az) => {
+        const ac = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.65, 0.92), mmWhiteMat);
+        ac.position.set(7.2, 2.8, az);
+        const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 10), mmMetalMat);
+        fan.rotation.z = Math.PI / 2;
+        fan.position.set(7.42, 2.8, az);
+        g.add(ac, fan);
+      });
+
+      // 6. Tall Illuminated Roadside Totem Pylon Sign right near sidewalk edge!
+      const totemPole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 7.6, 10), mmMetalMat);
+      totemPole.position.set(-6.4, 3.8, 9.2);
+      const totemBox = new THREE.Mesh(
+        new THREE.BoxGeometry(1.75, 3.4, 0.42),
+        isIndo ? indoTotemMat : alfaTotemMat
+      );
+      totemBox.position.set(-6.4, 5.7, 9.2);
+      g.add(totemPole, totemBox);
+
+      // 7. Interactive Parking Ring on Front Apron (Stop to buy drinks/snacks!)
+      const mmRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.1, 2.7, 24),
+        new THREE.MeshBasicMaterial({ color: isIndo ? 0x3b82f6 : 0xef4444, side: THREE.DoubleSide })
+      );
+      mmRing.rotation.x = -Math.PI / 2;
+      mmRing.position.set(0, 0.21, 7.6);
+      g.add(mmRing);
+
+      worldGroup.add(g);
+      colliders.push({ x: mm.x, z: mm.z, r: 7.4 });
     });
 
     // 11. Ultra HD Reflective Skyscrapers, Realistic Indonesian Houses & Wind-Swaying Trees
@@ -865,12 +1194,91 @@
     const awningMats = [0x0f766e, 0xb91c1c, 0x1d4ed8, 0xb45309].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.56 }));
     const navRedMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
 
-    const barkMat = new THREE.MeshStandardMaterial({ map: tex.bark, bumpMap: tex.barkBump, bumpScale: 0.12, roughness: 0.92 });
-    const leafMats = [
-      new THREE.MeshStandardMaterial({ map: tex.foliage, color: 0x388e3c, roughness: 0.76 }),
-      new THREE.MeshStandardMaterial({ map: tex.foliage, color: 0x2e7d32, roughness: 0.78 }),
-      new THREE.MeshStandardMaterial({ map: tex.foliage, color: 0x1f5e24, roughness: 0.82 })
-    ];
+    const barkMat = new THREE.MeshStandardMaterial({
+      map: tex.bark,
+      bumpMap: tex.barkBump,
+      bumpScale: 0.16,
+      roughness: 0.90,
+      metalness: 0.02
+    });
+    const palmShaftMat = new THREE.MeshStandardMaterial({ color: 0x3b6e28, roughness: 0.62, metalness: 0.04 });
+    const coconutMat = new THREE.MeshStandardMaterial({ color: 0x4d6b24, roughness: 0.55 });
+
+    // Alpha-Cutout Botanical Foliage Materials (Crisp Individual Leaves, DoubleSide, Zero 8-bit/Sphere Blobs!)
+    const leafCardMatDark = new THREE.MeshStandardMaterial({
+      map: tex.treeLeafSprig,
+      alphaTest: 0.44,
+      side: THREE.DoubleSide,
+      roughness: 0.68,
+      metalness: 0.03
+    });
+    const leafCardMatLight = new THREE.MeshStandardMaterial({
+      map: tex.treeLeafLight,
+      alphaTest: 0.44,
+      side: THREE.DoubleSide,
+      roughness: 0.64,
+      metalness: 0.04
+    });
+    const blossomCardMat = new THREE.MeshStandardMaterial({
+      map: tex.treeBlossomSprig,
+      alphaTest: 0.44,
+      side: THREE.DoubleSide,
+      roughness: 0.66,
+      metalness: 0.03
+    });
+    const palmFrondMat = new THREE.MeshStandardMaterial({
+      map: tex.palmFrondTex,
+      alphaTest: 0.40,
+      side: THREE.DoubleSide,
+      roughness: 0.58,
+      metalness: 0.05
+    });
+    const treeShadowMat = new THREE.MeshBasicMaterial({
+      map: tex.treeGroundShadow,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false
+    });
+
+    // Shared Gently Curved 3D Botanical Foliage Card Geometry (Organic Cupped Canopy, Never Flat Planes!)
+    function makeCurvedLeafCardGeo(w, h) {
+      const geo = new THREE.PlaneGeometry(w, h, 3, 3);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const nx = x / (w * 0.5);
+        const ny = y / (h * 0.5);
+        const bulge = (1.0 - 0.55 * (nx * nx + ny * ny)) * 0.38;
+        pos.setZ(i, bulge);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // Shared Real 3D Parabolic Arched Palm Frond Geometry (Rises from Crown & Droops Gracefully!)
+    function makeArchedPalmFrondGeo(w, len) {
+      const geo = new THREE.PlaneGeometry(w, len, 2, 7);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        // Shift base to 0 and tip to len
+        const t = (y + len * 0.5) / len; // 0 at stem base -> 1 at frond tip
+        const archY = Math.sin(t * Math.PI * 0.84) * 1.18 - Math.pow(t, 2.2) * 1.32;
+        const reachZ = t * len;
+        // Slight V-fold along midrib for realistic 3D leaf volume
+        const vFold = -Math.abs(x) * 0.24 * (0.3 + t * 0.7);
+        pos.setXYZ(i, x, archY + vFold, reachZ);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    const sharedLeafCardGeo = makeCurvedLeafCardGeo(3.25, 3.15);
+    const sharedLeafCardSmallGeo = makeCurvedLeafCardGeo(2.55, 2.45);
+    const sharedPalmFrondGeo = makeArchedPalmFrondGeo(1.48, 3.85);
+    const sharedTreeShadowGeo = new THREE.PlaneGeometry(7.2, 7.2);
     const swayingTrees = [];
 
     let seed = 202607;
@@ -886,73 +1294,208 @@
       if (Math.abs(x - 32) < 26 && z > -420 && z < 1760) return true;
       if (Math.abs(z - 328) < 26 && x > -1120 && x < 1520) return true;
       if (Math.hypot(x + 56, z + 56) < 52) return true;
+      for (let m = 0; m < MINIMARKETS.length; m++) {
+        if (Math.hypot(x - MINIMARKETS[m].x, z - MINIMARKETS[m].z) < 22) return true;
+      }
       return false;
     }
 
-    function createRealisticTree(tx, tz, isPalm) {
+    function createRealisticTree(tx, tz, isPalm, isBlossom) {
       const tree = new THREE.Group();
       tree.position.set(tx, 0, tz);
-      const sc = 0.85 + rand() * 0.42;
+      const sc = 0.88 + rand() * 0.44;
       tree.scale.setScalar(sc);
 
+      // Ground dappled shade decal so tree sits firmly grounded on terrain/sidewalk
+      const gShadow = new THREE.Mesh(sharedTreeShadowGeo, treeShadowMat);
+      gShadow.rotation.x = -Math.PI / 2;
+      gShadow.position.y = 0.055;
+      tree.add(gShadow);
+
+      const upperTrunkPivot = new THREE.Group();
       const canopyPivot = new THREE.Group();
-      const clusters = [];
+      const swayElements = [];
 
       if (isPalm) {
-        // Curved tropical palm trunk + swaying multi-frond crown
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 6.8, 10), barkMat);
-        trunk.position.y = 3.4;
-        trunk.rotation.z = (rand() - 0.5) * 0.12;
-        tree.add(trunk);
+        // SPECIES 1: Realistic Tropical Royal / Coconut Palm (3-Segment Curved Ringed Trunk + Crownshaft + Coconuts + 10 Arched 3D Fronds)
+        const leanZ = (rand() - 0.5) * 0.14;
+        const leanX = (rand() - 0.5) * 0.10;
+        const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.40, 2.5, 10), barkMat);
+        seg1.position.y = 1.25;
+        seg1.castShadow = profile.shadows;
+        tree.add(seg1);
 
-        canopyPivot.position.set(trunk.rotation.z * -2.2, 6.65, 0);
-        for (let f = 0; f < 8; f++) {
-          const ang = (f / 8) * Math.PI * 2;
-          const frondPivot = new THREE.Group();
-          frondPivot.rotation.y = ang;
-          const frond = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 3.5), leafMats[f % 2]);
-          frond.position.set(0, 0.18, 1.72);
-          frond.rotation.x = 0.32;
-          frondPivot.add(frond);
-          canopyPivot.add(frondPivot);
-          clusters.push({ mesh: frondPivot, baseX: 0, baseZ: 0, phase: rand() * Math.PI * 2 });
+        upperTrunkPivot.position.set(0, 2.4, 0);
+        const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 2.5, 10), barkMat);
+        seg2.position.set(leanX * 1.4, 1.22, leanZ * 1.4);
+        seg2.rotation.set(leanZ * 0.5, 0, -leanX * 0.5);
+        upperTrunkPivot.add(seg2);
+
+        const seg3 = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 2.2, 10), barkMat);
+        seg3.position.set(leanX * 3.1, 3.35, leanZ * 3.1);
+        seg3.rotation.set(leanZ * 0.85, 0, -leanX * 0.85);
+        upperTrunkPivot.add(seg3);
+
+        // Smooth green tropical palm crownshaft
+        const crownShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.17, 0.95, 10), palmShaftMat);
+        crownShaft.position.set(leanX * 4.0, 4.75, leanZ * 4.0);
+        upperTrunkPivot.add(crownShaft);
+
+        canopyPivot.position.set(leanX * 4.2, 5.15, leanZ * 4.2);
+
+        // Cluster of 4 green tropical coconuts beneath the fronds
+        for (let cn = 0; cn < 4; cn++) {
+          const ca = (cn / 4) * Math.PI * 2 + 0.4;
+          const nut = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), coconutMat);
+          nut.scale.set(0.9, 1.15, 0.9);
+          nut.position.set(Math.cos(ca) * 0.22, -0.22, Math.sin(ca) * 0.22);
+          canopyPivot.add(nut);
         }
+
+        // 10 Real 3D Arched Parabolic Feathered Palm Fronds in 2 Natural Tiers!
+        const frondCount = 10;
+        for (let f = 0; f < frondCount; f++) {
+          const isUpper = f >= 6;
+          const ang = (f / (isUpper ? 4 : 6)) * Math.PI * 2 + (isUpper ? 0.45 : 0) + (rand() - 0.5) * 0.22;
+          const basePitch = isUpper ? (-0.36 - rand() * 0.14) : (0.06 + rand() * 0.18);
+          const fPivot = new THREE.Group();
+          fPivot.rotation.y = ang;
+          fPivot.rotation.x = basePitch;
+          const fMesh = new THREE.Mesh(sharedPalmFrondGeo, palmFrondMat);
+          if (isUpper) fMesh.scale.set(0.84, 0.88, 0.82);
+          fPivot.add(fMesh);
+          canopyPivot.add(fPivot);
+          swayElements.push({
+            mesh: fPivot,
+            baseRx: basePitch,
+            baseRy: ang,
+            baseRz: 0,
+            phase: rand() * Math.PI * 2,
+            amp: isUpper ? 1.15 : 1.55
+          });
+        }
+
+        upperTrunkPivot.add(canopyPivot);
+        tree.add(upperTrunkPivot);
       } else {
-        // Shady Indonesian Angsana / Trembesi tree with branches & layered organic foliage
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.44, 3.8, 10), barkMat);
-        trunk.position.y = 1.9;
-        tree.add(trunk);
+        // SPECIES 2 & 3: Realistic Indonesian Angsana / Trembesi / Tabebuya Tree
+        // Flared buttress root base + sculpted woody trunk + 5 diverging branches + 16 crossed alpha-cutout leaf sprigs!
+        const rootFlare = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.58, 0.95, 10), barkMat);
+        rootFlare.position.y = 0.47;
+        const lowerTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 2.35, 10), barkMat);
+        lowerTrunk.position.y = 1.95;
+        lowerTrunk.castShadow = profile.shadows;
+        tree.add(rootFlare, lowerTrunk);
 
-        canopyPivot.position.set(0, 3.45, 0);
-        const offsets = [
-          [0, 2.2, 0, 2.45],
-          [-1.55, 1.48, 0.92, 1.88],
-          [1.60, 1.42, -0.82, 1.95],
-          [0.32, 1.38, -1.62, 1.78],
-          [-0.92, 1.62, -1.18, 1.66],
-          [1.08, 1.72, 1.24, 1.72]
+        upperTrunkPivot.position.set(0, 2.85, 0);
+        const upperTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 1.45, 9), barkMat);
+        upperTrunk.position.y = 0.65;
+        upperTrunkPivot.add(upperTrunk);
+
+        canopyPivot.position.set(0, 1.1, 0);
+
+        // 5 Sculpted Primary Woody Limbs radiating outward + upward
+        const limbDefs = [
+          { ang: 0.2,  tilt: 0.56, len: 2.35, rTop: 0.08, rBot: 0.16, yOff: 0.15 },
+          { ang: 1.55, tilt: 0.62, len: 2.50, rTop: 0.08, rBot: 0.15, yOff: 0.28 },
+          { ang: 2.85, tilt: 0.54, len: 2.25, rTop: 0.08, rBot: 0.15, yOff: 0.20 },
+          { ang: 4.15, tilt: 0.60, len: 2.45, rTop: 0.08, rBot: 0.16, yOff: 0.34 },
+          { ang: 5.35, tilt: 0.48, len: 2.15, rTop: 0.07, rBot: 0.14, yOff: 0.42 }
         ];
-        for (let b = 1; b <= 3; b++) {
-          const br = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.17, 2.2, 7), barkMat);
-          br.position.set(offsets[b][0] * 0.44, 0.88, offsets[b][2] * 0.44);
-          br.rotation.z = -offsets[b][0] * 0.25;
-          br.rotation.x = offsets[b][2] * 0.25;
-          canopyPivot.add(br);
-        }
-        offsets.forEach((o, idx) => {
-          const leafMesh = new THREE.Mesh(new THREE.SphereGeometry(o[3], 10, 8), leafMats[idx % leafMats.length]);
-          leafMesh.scale.set(1.16, 0.74, 1.16);
-          leafMesh.position.set(o[0], o[1], o[2]);
-          canopyPivot.add(leafMesh);
-          clusters.push({ mesh: leafMesh, baseX: o[0], baseZ: o[2], phase: rand() * Math.PI * 2 });
+
+        const baseRotY = rand() * Math.PI * 2;
+        const mainMat = isBlossom ? blossomCardMat : leafCardMatDark;
+        const topMat = isBlossom ? blossomCardMat : leafCardMatLight;
+
+        limbDefs.forEach((ld, idx) => {
+          const a = ld.ang + baseRotY;
+          const limbGrp = new THREE.Group();
+          limbGrp.position.set(0, ld.yOff, 0);
+          limbGrp.rotation.y = a;
+
+          const bMesh = new THREE.Mesh(new THREE.CylinderGeometry(ld.rTop, ld.rBot, ld.len, 7), barkMat);
+          bMesh.position.set(0, Math.cos(ld.tilt) * ld.len * 0.5, Math.sin(ld.tilt) * ld.len * 0.5);
+          bMesh.rotation.x = ld.tilt;
+          limbGrp.add(bMesh);
+          canopyPivot.add(limbGrp);
+
+          // Tip world-local coordinates inside canopyPivot
+          const tipX = Math.sin(a) * Math.sin(ld.tilt) * ld.len;
+          const tipY = ld.yOff + Math.cos(ld.tilt) * ld.len;
+          const tipZ = Math.cos(a) * Math.sin(ld.tilt) * ld.len;
+
+          // Crossed 3D curved botanical foliage sprig pair at each branch tip (looks full & leafy from every 360-degree angle!)
+          for (let k = 0; k < 2; k++) {
+            const sprigPivot = new THREE.Group();
+            sprigPivot.position.set(
+              tipX + (rand() - 0.5) * 0.45,
+              tipY + (k === 1 ? 0.52 : -0.08),
+              tipZ + (rand() - 0.5) * 0.45
+            );
+            const ry = a + k * (Math.PI * 0.52) + (rand() - 0.5) * 0.35;
+            const rx = (k === 0 ? 0.36 : -0.28) + (rand() - 0.5) * 0.22;
+            const rz = (rand() - 0.5) * 0.28;
+            sprigPivot.rotation.set(rx, ry, rz);
+
+            const card = new THREE.Mesh(
+              k === 0 ? sharedLeafCardGeo : sharedLeafCardSmallGeo,
+              (k === 1 || idx % 2 === 0) ? topMat : mainMat
+            );
+            sprigPivot.add(card);
+            canopyPivot.add(sprigPivot);
+            swayElements.push({
+              mesh: sprigPivot,
+              baseRx: rx,
+              baseRy: ry,
+              baseRz: rz,
+              phase: rand() * Math.PI * 2,
+              amp: 0.9 + rand() * 0.55
+            });
+          }
         });
+
+        // Upper Crown Apex Foliage (4 intersecting sunlit leaf cards capping the top dome naturally)
+        for (let c = 0; c < 4; c++) {
+          const ca = (c / 4) * Math.PI + baseRotY + 0.25;
+          const crownPivot = new THREE.Group();
+          crownPivot.position.set(
+            Math.cos(ca) * 0.55,
+            2.45 + (c % 2) * 0.52,
+            Math.sin(ca) * 0.55
+          );
+          const rx = (c % 2 === 0 ? 0.48 : -0.44);
+          const rz = (rand() - 0.5) * 0.22;
+          crownPivot.rotation.set(rx, ca, rz);
+          const crownCard = new THREE.Mesh(sharedLeafCardGeo, c < 2 ? topMat : mainMat);
+          crownPivot.add(crownCard);
+          canopyPivot.add(crownPivot);
+          swayElements.push({
+            mesh: crownPivot,
+            baseRx: rx,
+            baseRy: ca,
+            baseRz: rz,
+            phase: rand() * Math.PI * 2,
+            amp: 1.15
+          });
+        }
+
+        // Inner shaded core cross-cards for rich depth without looking hollow
+        for (let ic = 0; ic < 2; ic++) {
+          const coreCard = new THREE.Mesh(sharedLeafCardSmallGeo, mainMat);
+          coreCard.position.set(0, 1.55, 0);
+          coreCard.rotation.set(0.18, baseRotY + ic * (Math.PI / 2), 0);
+          canopyPivot.add(coreCard);
+        }
+
+        upperTrunkPivot.add(canopyPivot);
+        tree.add(upperTrunkPivot);
       }
 
-      tree.add(canopyPivot);
       worldGroup.add(tree);
       swayingTrees.push({
+        trunkPivot: upperTrunkPivot,
         pivot: canopyPivot,
-        clusters,
+        elements: swayElements,
         x: tx,
         z: tz,
         phase: rand() * Math.PI * 2,
@@ -1074,7 +1617,7 @@
         const tz = reg.z + (rand() - 0.5) * 320;
         if (isNearRoadOrRail(tx, tz)) continue;
         const isPalm = reg.id === 'bali' ? rand() > 0.25 : rand() > 0.78;
-        createRealisticTree(tx, tz, isPalm);
+        createRealisticTree(tx, tz, isPalm, !isPalm && rand() > 0.80);
       }
     });
 
@@ -1084,7 +1627,7 @@
       [-1, 1].forEach((side) => {
         const tx = side * (ROAD_WIDTH / 2 + 5.2);
         if (Math.hypot(tx + 56, z + 56) < 42) return;
-        createRealisticTree(tx, z, Math.abs(z) < 220 && rand() > 0.55);
+        createRealisticTree(tx, z, Math.abs(z) < 220 && rand() > 0.52, Math.abs(z) >= 220 && rand() > 0.78);
       });
     }
 
@@ -1148,7 +1691,7 @@
 
     // 13. Pooled Clearcoat Realistic Traffic AI Vehicles
     const trafficList = [];
-    const vehicleTypes = ['mpv', 'sedan', 'angkot', 'mpv', 'transjakarta', 'truck', 'angkot', 'sedan'];
+    const vehicleTypes = ['mpv', 'moto', 'sedan', 'angkot', 'moto', 'transjakarta', 'truck', 'mpv', 'moto', 'sedan'];
     const trafficCount = profile.traffic || 26;
 
     for (let i = 0; i < trafficCount; i++) {
@@ -1178,27 +1721,32 @@
       trafficList.push(veh);
     }
 
-    // 13b. Live Vehicles Cruising Smoothly on Top of the Continuous Elevated Highways
+    // 13b. Live Motorcycles & Cars Cruising Actively Across 4 Lanes on Top of the Elevated Highways!
     const flyoverTrafficList = [];
-    const flyVehicleTypes = ['mpv', 'sedan', 'transjakarta', 'mpv', 'sedan', 'angkot'];
-    const flyCount = profile.tier === 'lite' ? 8 : 14;
+    const flyVehicleTypes = ['moto', 'mpv', 'moto', 'sedan', 'moto', 'angkot', 'transjakarta', 'moto', 'mpv', 'truck', 'moto', 'sedan'];
+    const flyCount = profile.tier === 'lite' ? 18 : 30;
     for (let i = 0; i < flyCount; i++) {
-      const fc = flyoverCorridors[i % flyoverCorridors.length];
-      const fv = window.OjolVehicles.createTrafficVehicle(flyVehicleTypes[i % flyVehicleTypes.length]);
+      // Weight 50% onto the main N-S flyover (x = 0) so overhead traffic is always lively right above the player!
+      const fc = (i % 2 === 0) ? flyoverCorridors[0] : flyoverCorridors[1 + (Math.floor(i / 2) % 2)];
+      const vType = flyVehicleTypes[i % flyVehicleTypes.length];
+      const fv = window.OjolVehicles.createTrafficVehicle(vType);
       const dir = i % 2 === 0 ? 1 : -1;
-      const laneOffset = dir === 1 ? 3.1 : -3.1;
+      // Motorcycles use outer or inner lane cleanly alongside cars across the 4-lane elevated deck
+      const laneMag = (vType === 'moto') ? (i % 4 < 2 ? 4.4 : 2.0) : (i % 4 < 2 ? 2.1 : 4.2);
+      const laneOffset = dir === 1 ? laneMag : -laneMag;
+
       fv.axis = fc.axis;
       fv.coord = fc.coord;
-      fv.deckY = fc.deckY + 0.48;
+      fv.deckY = fc.deckY + 0.46;
       fv.dir = dir;
       fv.laneOffset = laneOffset;
-      fv.speed = 14 + Math.random() * 10;
+      fv.speed = (vType === 'moto' ? 17 : 13.5) + Math.random() * 8.5;
 
       if (fc.axis === 'z') {
-        fv.group.position.set(fc.coord + laneOffset, fv.deckY, (Math.random() - 0.5) * 460);
+        fv.group.position.set(fc.coord + laneOffset, fv.deckY, (Math.random() - 0.5) * 440);
         fv.group.rotation.y = dir === 1 ? 0 : Math.PI;
       } else {
-        fv.group.position.set((Math.random() - 0.5) * 460, fv.deckY, fc.coord - laneOffset);
+        fv.group.position.set((Math.random() - 0.5) * 440, fv.deckY, fc.coord - laneOffset);
         fv.group.rotation.y = dir === 1 ? Math.PI / 2 : -Math.PI / 2;
       }
       worldGroup.add(fv.group);
@@ -1271,9 +1819,16 @@
       let topHex = 0x0f52ba;
       let horizonHex = 0xbbe4ff;
       let sunHex = 0xfff2c2;
-      let fogColor = new THREE.Color(0x9bd0f5);
-      let fogDensity = 0.0018;
-      let sunIntensity = Math.max(0.22, sunY * 1.55);
+      let fogColor = new THREE.Color(0xaad9fa);
+      let fogDensity = 0.00078;
+      let sunIntensity = Math.max(0.24, sunY * 1.72);
+      rimLight.position.set(
+        playerPos.x - _sunDir.x * 160,
+        92,
+        playerPos.z - _sunDir.z * 160
+      );
+      rimLight.target.position.copy(playerPos);
+      rimLight.intensity = isNight ? 0.14 : (state.rainLevel > 0.3 ? 0.22 : 0.36);
       let nightAmount = 0.0;
       let iblKey = 'day';
 
@@ -1303,21 +1858,21 @@
         horizonHex = 0x94a3b8;
         fogColor.lerp(new THREE.Color(0x64748b), 0.6);
         sunIntensity *= 0.65;
-        fogDensity = 0.0030;
+        fogDensity = 0.0016;
         iblKey = isNight ? 'night' : 'storm';
       } else if (state.weather === 'rain') {
         topHex = 0x1e293b;
         horizonHex = 0x475569;
         fogColor.lerp(new THREE.Color(0x334155), 0.75);
         sunIntensity *= 0.45;
-        fogDensity = 0.0044;
+        fogDensity = 0.0028;
         iblKey = isNight ? 'night' : 'storm';
       } else if (state.weather === 'storm') {
         topHex = 0x0f172a;
         horizonHex = 0x334155;
         fogColor.lerp(new THREE.Color(0x1e293b), 0.88);
         sunIntensity *= 0.30;
-        fogDensity = 0.0056;
+        fogDensity = 0.0039;
         iblKey = 'storm';
       }
 
@@ -1334,6 +1889,10 @@
       glassMat.emissiveIntensity = cityGlow;
       warmMat.emissiveIntensity = cityGlow * 0.85;
       houseWallMat.emissiveIntensity = cityGlow * 0.72;
+      const mmGlow = isNight ? 1.12 : (isSunset ? 0.65 : (state.rainLevel > 0.35 ? 0.50 : 0.20));
+      for (let m = 0; m < minimarketEmissiveMats.length; m++) {
+        minimarketEmissiveMats[m].emissiveIntensity = mmGlow;
+      }
       if (krlMesh.userData.sideMat) krlMesh.userData.sideMat.emissiveIntensity = 0.35 + cityGlow * 0.9;
       if (kaiMesh.userData.sideMat) kaiMesh.userData.sideMat.emissiveIntensity = 0.35 + cityGlow * 0.9;
 
@@ -1418,19 +1977,29 @@
         }
       });
 
-      const krlPosZ = trains[0].pos;
+      const blinkPhase = Math.floor(performance.now() / 260) % 2 === 0;
       crossings.forEach((cr) => {
-        const nearTrain = Math.abs(krlPosZ - cr.z) < 120;
+        const tr = trains[cr.trainIndex];
+        const crTrackCoord = cr.railAxis === 'z' ? cr.z : cr.x;
+        // Close gate well before locomotive arrives (~85m ahead of nose) & keep closed until last coach clears!
+        const nearTrain = Math.abs(tr.pos - crTrackCoord) < 142;
         cr.closed = nearTrain;
-        const targetRot = nearTrain ? 0 : -Math.PI / 2.2;
-        const blink = nearTrain && Math.floor(performance.now() / 280) % 2 === 0;
+        const targetRot = nearTrain ? 0 : -Math.PI / 2.12;
+
         cr.posts.forEach((p) => {
-          p.armPivot.rotation.x += (targetRot - p.armPivot.rotation.x) * Math.min(1, dt * 5);
-          p.lampMat.color.setHex(blink ? 0xff2222 : 0x450a0a);
+          p.armPivot.rotation.x += (targetRot - p.armPivot.rotation.x) * Math.min(1, dt * 4.2);
+          const onA = nearTrain && blinkPhase;
+          const onB = nearTrain && !blinkPhase;
+          p.lampMatA.color.setHex(onA ? 0xff2424 : 0x3b0808);
+          p.lampMatB.color.setHex(onB ? 0xff2424 : 0x3b0808);
+          p.glowA.material.opacity = onA ? 0.92 : 0.0;
+          p.glowB.material.opacity = onB ? 0.92 : 0.0;
+          p.armLedMat.color.setHex(nearTrain ? (blinkPhase ? 0xff3333 : 0x991111) : 0x3b0808);
         });
+
         if (nearTrain && audio) {
           const dist = Math.hypot(playerPos.x - cr.x, playerPos.z - cr.z);
-          if (dist < 110) audio.playCrossingBell(dist);
+          if (dist < 135) audio.playCrossingBell(dist);
         }
       });
     }
@@ -1439,6 +2008,7 @@
       trafficList.forEach((v) => {
         let shouldStop = false;
 
+        // 1. Stop at Red Traffic Lights
         for (let i = 0; i < trafficLights.length; i++) {
           const tl = trafficLights[i];
           const isRedForMe = (v.axis === 'z' && tl.state === 'red') || (v.axis === 'x' && tl.state === 'green');
@@ -1450,6 +2020,56 @@
           }
         }
 
+        // 2. MANDATORY STOP for ALL vehicles when Railway Crossing Gate is CLOSED / Train Passing!
+        if (!shouldStop) {
+          for (let c = 0; c < crossings.length; c++) {
+            const cr = crossings[c];
+            if (!cr.closed) continue;
+            if (v.axis === 'x' && cr.railAxis === 'z' && Math.abs(v.group.position.z - cr.z) < 11) {
+              const ahead = (cr.x - v.group.position.x) * v.dir;
+              if (ahead > 9.5 && ahead < 36) { shouldStop = true; break; }
+            } else if (v.axis === 'z' && cr.railAxis === 'x' && Math.abs(v.group.position.x - cr.x) < 11) {
+              const ahead = (cr.z - v.group.position.z) * v.dir;
+              if (ahead > 9.5 && ahead < 36) { shouldStop = true; break; }
+            }
+          }
+        }
+
+        // 3. Extra safety stop if any train body is directly crossing vehicle's path
+        if (!shouldStop) {
+          for (let t = 0; t < trains.length; t++) {
+            const tr = trains[t];
+            if (v.axis === 'x' && tr.axis === 'z') {
+              const aheadX = (32 - v.group.position.x) * v.dir;
+              if (aheadX > 8 && aheadX < 28 && Math.abs(tr.pos - v.group.position.z) < 115) { shouldStop = true; break; }
+            } else if (v.axis === 'z' && tr.axis === 'x') {
+              const aheadZ = (328 - v.group.position.z) * v.dir;
+              if (aheadZ > 8 && aheadZ < 28 && Math.abs(tr.pos - v.group.position.x) < 115) { shouldStop = true; break; }
+            }
+          }
+        }
+
+        // 4. Realistic Queueing behind another stopped/slower vehicle in the same lane!
+        if (!shouldStop) {
+          for (let j = 0; j < trafficList.length; j++) {
+            const other = trafficList[j];
+            if (other === v || other.axis !== v.axis || other.dir !== v.dir) continue;
+            const dLat = v.axis === 'z'
+              ? Math.abs(other.group.position.x - v.group.position.x)
+              : Math.abs(other.group.position.z - v.group.position.z);
+            if (dLat > 2.2) continue;
+            const ahead = v.axis === 'z'
+              ? (other.group.position.z - v.group.position.z) * v.dir
+              : (other.group.position.x - v.group.position.x) * v.dir;
+            const safeGap = (v.length + other.length) * 0.5 + 4.2;
+            if (ahead > 0.5 && ahead < safeGap) {
+              shouldStop = true;
+              break;
+            }
+          }
+        }
+
+        // 5. Yield for Player Honda BeAT 2026 directly ahead
         const dxP = playerPos.x - v.group.position.x;
         const dzP = playerPos.z - v.group.position.z;
         const distP = Math.hypot(dxP, dzP);
@@ -1459,7 +2079,7 @@
         }
 
         const targetSpd = shouldStop ? 0 : v.maxSpeed;
-        v.speed += (targetSpd - v.speed) * Math.min(1, dt * 4.5);
+        v.speed += (targetSpd - v.speed) * Math.min(1, dt * (shouldStop ? 7.5 : 4.2));
 
         // Realistic wheel rotation & active brake lights
         if (v.wheels && v.speed > 0.05) {
@@ -1501,13 +2121,13 @@
         }
         if (fv.axis === 'z') {
           fv.group.position.z += fv.dir * fv.speed * dt;
-          if (Math.abs(fv.group.position.z - playerPos.z) > 320) {
-            fv.group.position.z = playerPos.z - fv.dir * (210 + Math.random() * 80);
+          if (Math.abs(fv.group.position.z - playerPos.z) > 260) {
+            fv.group.position.z = playerPos.z - fv.dir * (160 + Math.random() * 90);
           }
         } else {
           fv.group.position.x += fv.dir * fv.speed * dt;
-          if (Math.abs(fv.group.position.x - playerPos.x) > 320) {
-            fv.group.position.x = playerPos.x - fv.dir * (210 + Math.random() * 80);
+          if (Math.abs(fv.group.position.x - playerPos.x) > 260) {
+            fv.group.position.x = playerPos.x - fv.dir * (160 + Math.random() * 90);
           }
         }
       });
@@ -1561,25 +2181,53 @@
     }
 
     function updateTreesWind(time, playerPos) {
-      const windAmp = 0.044 + state.rainLevel * 0.135;
-      const windFreq = 1.65 + state.rainLevel * 2.15;
+      // Dynamic tropical wind strength: gentle lively breeze when sunny, brisk when cloudy, whipping gusts in rain/storm!
+      const isCloudy = state.weather === 'cloudy';
+      const windLevel = state.rainLevel > 0 ? (0.45 + state.rainLevel * 0.95) : (isCloudy ? 0.42 : 0.24);
+      const windAmp = 0.036 + windLevel * 0.095;
+      const windFreq = 1.45 + windLevel * 1.95;
+
       for (let i = 0; i < swayingTrees.length; i++) {
         const tr = swayingTrees[i];
-        if (Math.abs(tr.x - playerPos.x) > 220 || Math.abs(tr.z - playerPos.z) > 220) continue;
-        const gust = Math.sin(time * windFreq + tr.phase) + Math.sin(time * (windFreq * 1.9) + tr.phase * 1.7) * 0.35;
-        const mult = tr.isPalm ? 1.48 : 1.0;
-        tr.pivot.rotation.z = gust * windAmp * mult;
-        tr.pivot.rotation.x = Math.cos(time * (windFreq * 0.85) + tr.phase) * windAmp * 0.62 * mult;
-        // Subtle individual foliage cluster / palm frond rustle
-        if (tr.clusters) {
-          for (let c = 0; c < tr.clusters.length; c++) {
-            const cl = tr.clusters[c];
-            const rustle = Math.sin(time * (windFreq * 2.4) + cl.phase) * (0.03 + state.rainLevel * 0.06);
+        const dx = tr.x - playerPos.x;
+        const dz = tr.z - playerPos.z;
+        // Animate trees within 210m view range; leaf-level flutter within 130m for ultra-smooth 60 FPS on Android!
+        if (Math.abs(dx) > 210 || Math.abs(dz) > 210) continue;
+
+        // Traveling spatial gust wave sweeping across Jakarta boulevards!
+        const spatialPhase = tr.x * 0.032 + tr.z * 0.024;
+        const gustWave =
+          Math.sin(time * windFreq + spatialPhase) * 0.72 +
+          Math.sin(time * (windFreq * 1.78) + tr.phase) * 0.28;
+        const crossWave = Math.cos(time * (windFreq * 0.88) + spatialPhase * 0.8 + tr.phase);
+        const mult = tr.isPalm ? 1.42 : 1.0;
+
+        // Layer 1: Gentle upper-trunk lean in prevailing wind direction
+        if (tr.trunkPivot) {
+          tr.trunkPivot.rotation.z = (gustWave * 0.45 + windLevel * 0.22) * windAmp * mult;
+          tr.trunkPivot.rotation.x = crossWave * 0.28 * windAmp * mult;
+        }
+
+        // Layer 2: Whole canopy sway pitching & rolling into wind gusts
+        tr.pivot.rotation.z = gustWave * windAmp * 1.15 * mult;
+        tr.pivot.rotation.x = crossWave * windAmp * 0.72 * mult;
+
+        // Layer 3: Crisp individual leaf-sprig & arched palm-frond fluttering in the breeze!
+        if (tr.elements && Math.abs(dx) < 135 && Math.abs(dz) < 135) {
+          const flutterFreq = windFreq * 2.55;
+          const flutterAmp = (0.048 + windLevel * 0.095) * (tr.isPalm ? 1.25 : 1.0);
+          for (let e = 0; e < tr.elements.length; e++) {
+            const el = tr.elements[e];
+            const f1 = Math.sin(time * flutterFreq + el.phase + spatialPhase * 0.5);
+            const f2 = Math.cos(time * (flutterFreq * 1.42) + el.phase * 1.3);
             if (tr.isPalm) {
-              cl.mesh.rotation.z = rustle * 1.6;
+              // Palm fronds bob up-down & twist gently in the wind
+              el.mesh.rotation.x = el.baseRx + f1 * flutterAmp * el.amp;
+              el.mesh.rotation.z = f2 * flutterAmp * 0.65 * el.amp;
             } else {
-              cl.mesh.position.x = cl.baseX + rustle * 1.2;
-              cl.mesh.position.z = cl.baseZ + rustle * 0.8;
+              // Broadleaf twigs & leaves flutter organically in 3D
+              el.mesh.rotation.x = el.baseRx + f1 * flutterAmp * 0.78 * el.amp;
+              el.mesh.rotation.z = el.baseRz + f2 * flutterAmp * 0.88 * el.amp;
             }
           }
         }
@@ -1607,8 +2255,11 @@
       STATIONS,
       PIT_STOPS,
       ROAD_COORDS,
+      MINIMARKETS,
       colliders,
+      crossings,
       trafficList,
+      flyoverTrafficList,
       trains,
       sunLight,
       state,
@@ -1669,6 +2320,7 @@
     REGIONS,
     STATIONS,
     PIT_STOPS,
+    MINIMARKETS,
     buildWorld
   };
 })();

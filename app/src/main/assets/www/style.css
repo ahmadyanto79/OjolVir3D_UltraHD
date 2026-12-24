@@ -30,6 +30,11 @@ html, body {
   width: 100%;
   height: 100%;
   display: block;
+  transition: filter 0.25s ease;
+}
+
+#webgl-canvas.hd-sharp {
+  filter: contrast(1.06) saturate(1.08) brightness(1.02);
 }
 
 #rain-overlay {

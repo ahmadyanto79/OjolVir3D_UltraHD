@@ -588,7 +588,97 @@
     let length = 4.4;
     let width = 1.86;
 
-    if (type === 'transjakarta') {
+    if (type === 'moto') {
+      // Realistic Indonesian Commuter Motorcycle + Seated Rider (for Flyover & Street Traffic!)
+      length = 2.05;
+      width = 0.78;
+      const motoColors = [0x181c24, 0xdc2626, 0xf8fafc, 0x1d4ed8, 0x0f766e, 0x475569, 0x008c24];
+      const mColor = motoColors[Math.floor(Math.random() * motoColors.length)];
+      const mBodyMat = new THREE.MeshPhysicalMaterial({
+        color: mColor, roughness: 0.16, metalness: 0.45, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.8
+      });
+      const seatMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.85 });
+      const riderJackets = [0x1e293b, 0x008c24, 0x1d4ed8, 0x7c2d12, 0x334155, 0x991b1b, 0x0f766e];
+      const jacketMat = new THREE.MeshStandardMaterial({
+        color: riderJackets[Math.floor(Math.random() * riderJackets.length)],
+        roughness: 0.65
+      });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.85 });
+      const helmetColors = [0x111827, 0xf8fafc, 0x00a82d, 0xdc2626, 0x2563eb];
+      const helmetMat = new THREE.MeshPhysicalMaterial({
+        color: helmetColors[Math.floor(Math.random() * helmetColors.length)],
+        roughness: 0.14, clearcoat: 1.0, envMapIntensity: 1.8
+      });
+
+      // Front & rear spinning wheels
+      const fw = createWheel(0.27, 0.10, true);
+      fw.position.set(0, 0.27, 0.68);
+      const rw = createWheel(0.27, 0.11, false);
+      rw.position.set(0, 0.27, -0.64);
+      g.add(fw, rw);
+      wheels.push(fw, rw);
+
+      // Sleek scooter chassis, front fairing shield, floorboard, rear body & seat
+      const frontShield = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.28), mBodyMat);
+      frontShield.position.set(0, 0.68, 0.56);
+      frontShield.rotation.x = -0.22;
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.06), glassMat);
+      visor.position.set(0, 1.04, 0.52);
+      visor.rotation.x = -0.38;
+      const floorboard = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.12, 0.68), trimMat);
+      floorboard.position.set(0, 0.34, 0.08);
+      const rearBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.40, 0.86), mBodyMat);
+      rearBody.position.set(0, 0.62, -0.34);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.72), seatMat);
+      seat.position.set(0, 0.84, -0.24);
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.68, 8), trimMat);
+      handle.rotation.z = Math.PI / 2;
+      handle.position.set(0, 0.98, 0.44);
+      const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.62, 8), trimMat);
+      muffler.rotation.x = Math.PI / 2;
+      muffler.position.set(0.23, 0.36, -0.44);
+      g.add(frontShield, visor, floorboard, rearBody, seat, handle, muffler);
+
+      // Realistic Seated Rider (Torso, Helmet w/ Dark Visor, Bent Arms on Handlebar, Seated Legs)
+      const rider = new THREE.Group();
+      rider.position.set(0, 0.86, -0.16);
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.48, 0.24), jacketMat);
+      torso.position.set(0, 0.28, 0);
+      torso.rotation.x = 0.22;
+      rider.add(torso);
+
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), helmetMat);
+      helmet.position.set(0, 0.64, 0.08);
+      const hVisor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.10, 0.10), glassMat);
+      hVisor.position.set(0, 0.63, 0.18);
+      rider.add(helmet, hVisor);
+
+      [-0.22, 0.22].forEach((sx) => {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.48, 7), jacketMat);
+        arm.position.set(sx, 0.30, 0.26);
+        arm.rotation.x = 1.12;
+        rider.add(arm);
+
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.052, 0.38, 7), pantsMat);
+        thigh.position.set(sx * 0.78, -0.06, 0.16);
+        thigh.rotation.x = 1.15;
+        const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.38, 7), pantsMat);
+        shin.position.set(sx * 0.82, -0.32, 0.28);
+        rider.add(thigh, shin);
+      });
+      g.add(rider);
+
+      // Headlight, Dynamic Brake Taillight, License Plate & Contact Shadow
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.06), headMat);
+      hl.position.set(0, 0.82, 0.72);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.10, 0.06), tailMat);
+      tl.position.set(0, 0.72, -0.78);
+      const rPlate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.02), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+      rPlate.position.set(0, 0.56, -0.79);
+      g.add(hl, tl, rPlate, createContactShadow(0.95, 2.2, 0.44));
+
+      return { group: g, length, width, type, wheels, tailMat, isMoto: true };
+    } else if (type === 'transjakarta') {
       length = 9.8;
       width = 2.48;
       const tjBlue = new THREE.MeshPhysicalMaterial({ color: 0x0284c7, roughness: 0.20, metalness: 0.30, clearcoat: 0.95, envMapIntensity: 1.6 });

@@ -38,28 +38,28 @@ public class DeviceOptimizer {
 
             if (ramGb >= 7.5 && cores >= 8) {
                 tier = "ultrahd";
-                maxDpr = 2.0;
+                maxDpr = 2.35;
                 shadows = true;
                 shadowSize = 2048;
                 pedestrianCount = 72;
                 trafficCount = 34;
             } else if (ramGb >= 5.5 && cores >= 8) {
                 tier = "ultra";
-                maxDpr = 1.75;
+                maxDpr = 2.0;
                 shadows = true;
-                shadowSize = 1536;
+                shadowSize = 2048;
                 pedestrianCount = 60;
                 trafficCount = 28;
             } else if (ramGb >= 3.5 && cores >= 6) {
                 tier = "high";
-                maxDpr = 1.35;
+                maxDpr = 1.55;
                 shadows = true;
-                shadowSize = 1024;
+                shadowSize = 1536;
                 pedestrianCount = 46;
                 trafficCount = 22;
             } else {
                 tier = "lite";
-                maxDpr = 0.95;
+                maxDpr = 1.05;
                 shadows = false;
                 shadowSize = 512;
                 pedestrianCount = 32;

@@ -11,8 +11,8 @@ android {
         applicationId = "com.vir.ojol3d.ultra"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "5.0.0-REALISTIC-FLYOVER"
+        versionCode = 7
+        versionName = "7.0.0-BOTANICAL-SHARP-HD"
     }
 
     buildTypes {

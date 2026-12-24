@@ -17,6 +17,17 @@
     }
   }
 
+  let _maxAnisotropy = 16;
+  const _allCreatedTextures = [];
+
+  function setMaxAnisotropy(val) {
+    _maxAnisotropy = Math.max(4, Math.min(16, val || 16));
+    for (let i = 0; i < _allCreatedTextures.length; i++) {
+      _allCreatedTextures[i].anisotropy = _maxAnisotropy;
+      _allCreatedTextures[i].needsUpdate = true;
+    }
+  }
+
   function makeCanvasTex(w, h, drawFn, opts) {
     const o = opts || {};
     const c = document.createElement('canvas');
@@ -29,8 +40,12 @@
     tex.wrapS = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     tex.wrapT = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     if (o.repeatX && o.repeatY) tex.repeat.set(o.repeatX, o.repeatY);
-    tex.anisotropy = o.anisotropy || 8;
+    tex.anisotropy = Math.min(_maxAnisotropy, o.anisotropy || 16);
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
     tex.needsUpdate = true;
+    _allCreatedTextures.push(tex);
     return tex;
   }
 
@@ -576,18 +591,26 @@
       });
     });
 
-    // 9d. Tropical Tree Bark (Albedo + Bump)
-    const barkAlbedo = makeCanvasTex(256, 512, (ctx, w, h) => {
-      ctx.fillStyle = '#4a3525';
+    // 9d. Ultra-Sharp Fibrous Tropical Tree Bark (Deep Fissures + Root Moss Tint)
+    const barkAlbedo = makeCanvasTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#463223';
       ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 480; i++) {
+      for (let i = 0; i < 920; i++) {
         const x = Math.random() * w;
         const y = Math.random() * h;
-        const v = 40 + Math.floor(Math.random() * 44);
-        ctx.fillStyle = `rgb(${v + 26},${v + 11},${v - 4})`;
-        ctx.fillRect(x, y, 2 + Math.random() * 5, 16 + Math.random() * 48);
+        const dark = Math.random() < 0.36;
+        const v = dark ? (22 + Math.floor(Math.random() * 20)) : (54 + Math.floor(Math.random() * 46));
+        ctx.fillStyle = `rgb(${v + 22},${v + 10},${Math.max(8, v - 5)})`;
+        ctx.fillRect(x, y, 2 + Math.random() * 6, 22 + Math.random() * 72);
       }
-    }, { repeatX: 1, repeatY: 2 });
+      // Subtle organic tropical lichen/moss hints
+      for (let m = 0; m < 65; m++) {
+        ctx.fillStyle = `rgba(62, 88, 48, ${0.12 + Math.random() * 0.16})`;
+        ctx.beginPath();
+        ctx.ellipse(Math.random() * w, Math.random() * h, 6 + Math.random() * 14, 10 + Math.random() * 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }, { repeatX: 2, repeatY: 3 });
 
     const barkBump = makeCanvasTex(256, 512, (ctx, w, h) => {
       ctx.fillStyle = '#808080';
@@ -773,7 +796,746 @@
           ctx.fillRect(w * 0.25 - 4, y, 8, 52);
           ctx.fillRect(w * 0.75 - 4, y, 8, 52);
         }
-      }, { repeatX: 1, repeatY: 165 })
+      }, { repeatX: 1, repeatY: 165 }),
+      // 11. V6 REALISTIC PALANG PINTU KERETA API & INDOMARET / ALFAMART PBR TEXTURES
+      gateStripe: makeCanvasTex(512, 64, (ctx, w, h) => {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#dc2626';
+        for (let x = -64; x < w + 64; x += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0); ctx.lineTo(x + 32, 0);
+          ctx.lineTo(x + 12, h); ctx.lineTo(x - 20, h);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Subtle reflective edge border
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.fillRect(0, 0, w, 6);
+      }, { repeatX: 4, repeatY: 1 }),
+
+      jplCrossSign: makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 14;
+        ctx.strokeRect(10, 10, w - 20, h - 20);
+        // Classic St. Andrew's railway cross
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = 22;
+        ctx.beginPath();
+        ctx.moveTo(42, 42); ctx.lineTo(w - 42, h - 78);
+        ctx.moveTo(w - 42, 42); ctx.lineTo(42, h - 78);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(42, 42); ctx.lineTo(w - 42, h - 78);
+        ctx.moveTo(w - 42, 42); ctx.lineTo(42, h - 78);
+        ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(20, h - 68, w - 40, 48);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 26px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('AWAS KERETA', w / 2, h - 35);
+      }, { clamp: true }),
+
+      // INDOMARET FASCIA SIGNAGE (Iconic Blue - Yellow - Red Bands + Crisp Branding)
+      indomaretFascia: makeCanvasTex(1024, 256, (ctx, w, h) => {
+        // Authentic Indomaret 3-stripe signboard
+        const blueGrad = ctx.createLinearGradient(0, 0, 0, h * 0.62);
+        blueGrad.addColorStop(0, '#0056b3');
+        blueGrad.addColorStop(1, '#003d82');
+        ctx.fillStyle = blueGrad;
+        ctx.fillRect(0, 0, w, h * 0.62);
+
+        ctx.fillStyle = '#ffd100';
+        ctx.fillRect(0, h * 0.62, w, h * 0.19);
+
+        ctx.fillStyle = '#e11d2a';
+        ctx.fillRect(0, h * 0.81, w, h * 0.19);
+
+        // Subtle aluminum panel vertical joint lines
+        ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+        ctx.lineWidth = 2;
+        for (let x = 128; x < w; x += 128) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+
+        // Bold crisp "Indomaret" logo with subtle shadow
+        ctx.save();
+        ctx.font = '900 italic 118px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.fillText('Indomaret', w * 0.48 + 4, h * 0.34 + 4);
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = '#ffffff';
+        ctx.strokeText('Indomaret', w * 0.48, h * 0.34);
+        ctx.fillStyle = '#0056b3';
+        ctx.fillText('Indomaret', w * 0.48, h * 0.34);
+        // Glossy white top highlight on letters
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 italic 112px sans-serif';
+        ctx.fillText('Indomaret', w * 0.48, h * 0.33);
+        ctx.restore();
+
+        // "24 JAM" badge on right
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(w - 172, 28, 144, 96, 16) : ctx.fillRect(w - 172, 28, 144, 96);
+        ctx.fill();
+        ctx.fillStyle = '#e11d2a';
+        ctx.font = '900 44px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('24', w - 100, 74);
+        ctx.fillStyle = '#004a99';
+        ctx.font = '800 22px sans-serif';
+        ctx.fillText('JAM', w - 100, 106);
+
+        // Tagline on yellow stripe
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 26px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('MUDAH & HEMAT  •  ATM CENTER  •  POINT COFFEE', w / 2, h * 0.72 + 4);
+      }, { clamp: true }),
+
+      indomaretFasciaEmissive: makeCanvasTex(512, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#003a7a';
+        ctx.fillRect(0, 0, w, h * 0.62);
+        ctx.fillStyle = '#e5bd00';
+        ctx.fillRect(0, h * 0.62, w, h * 0.19);
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(0, h * 0.81, w, h * 0.19);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 italic 56px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Indomaret', w * 0.48, h * 0.33);
+      }, { clamp: true }),
+
+      // ALFAMART FASCIA SIGNAGE (Iconic Red - Yellow - Blue Bands + Crisp Branding)
+      alfamartFascia: makeCanvasTex(1024, 256, (ctx, w, h) => {
+        const redGrad = ctx.createLinearGradient(0, 0, 0, h * 0.66);
+        redGrad.addColorStop(0, '#e31e24');
+        redGrad.addColorStop(1, '#b91218');
+        ctx.fillStyle = redGrad;
+        ctx.fillRect(0, 0, w, h * 0.66);
+
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(0, h * 0.66, w, h * 0.16);
+
+        ctx.fillStyle = '#004b93';
+        ctx.fillRect(0, h * 0.82, w, h * 0.18);
+
+        ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+        ctx.lineWidth = 2;
+        for (let x = 128; x < w; x += 128) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+
+        // Bold crisp "Alfamart" logo
+        ctx.save();
+        ctx.font = '900 120px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.fillText('Alfamart', w * 0.48 + 4, h * 0.34 + 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('Alfamart', w * 0.48, h * 0.34);
+        ctx.restore();
+
+        // "24 JAM" yellow-blue badge on right
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(w - 172, 28, 144, 96);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(w - 172, 28, 144, 96);
+        ctx.fillStyle = '#b91218';
+        ctx.font = '900 44px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('24', w - 100, 74);
+        ctx.fillStyle = '#004b93';
+        ctx.font = '900 22px sans-serif';
+        ctx.fillText('JAM', w - 100, 106);
+
+        // Tagline on blue bottom strip
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 26px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('BELANJA PUAS, HARGA PAS  •  ALFAGIFT  •  ATM', w / 2, h * 0.91 + 4);
+      }, { clamp: true }),
+
+      alfamartFasciaEmissive: makeCanvasTex(512, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#b51218';
+        ctx.fillRect(0, 0, w, h * 0.66);
+        ctx.fillStyle = '#e5b80b';
+        ctx.fillRect(0, h * 0.66, w, h * 0.16);
+        ctx.fillStyle = '#003b75';
+        ctx.fillRect(0, h * 0.82, w, h * 0.18);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 58px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Alfamart', w * 0.48, h * 0.34);
+      }, { clamp: true }),
+
+      // REALISTIC PANORAMIC MINIMARKET STOREFRONT GLASS (Bright Stocked Interior + Sliding Doors + Promo Posters)
+      indomaretStorefront: makeCanvasTex(1024, 512, (ctx, w, h) => {
+        // Interior bright warm-white wall & ceiling
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#eef6ff');
+        bg.addColorStop(0.22, '#dce8f5');
+        bg.addColorStop(0.75, '#cfd9e3');
+        bg.addColorStop(1, '#94a3b8');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Glowing LED ceiling light strips inside store
+        ctx.fillStyle = '#ffffff';
+        for (let lx = 60; lx < w; lx += 190) {
+          ctx.fillRect(lx, 18, 125, 16);
+        }
+
+        // Stocked Gondola Shelves (Left & Right Aisles)
+        const itemPalette = ['#ef4444', '#facc15', '#3b82f6', '#22c55e', '#f97316', '#ec4899', '#ffffff', '#06b6d4'];
+        function drawShelfBlock(sx, sy, sw, sh, rows) {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(sx, sy, sw, sh);
+          const rh = sh / rows;
+          for (let r = 0; r < rows; r++) {
+            const ry = sy + r * rh;
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(sx, ry + rh - 5, sw, 5);
+            for (let ix = sx + 6; ix < sx + sw - 16; ix += 18) {
+              ctx.fillStyle = itemPalette[(Math.floor(ix + r * 7)) % itemPalette.length];
+              const ih = rh * (0.55 + ((ix * 3 + r) % 3) * 0.1);
+              ctx.fillRect(ix, ry + rh - 5 - ih, 13, ih);
+            }
+          }
+          // Blue Indomaret shelf top header
+          ctx.fillStyle = '#0056b3';
+          ctx.fillRect(sx, sy - 14, sw, 14);
+        }
+        drawShelfBlock(24, 130, 320, 290, 5);
+        drawShelfBlock(680, 130, 320, 290, 5);
+
+        // Chilled Drinks Cooler Wall visible in back center
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(380, 110, 264, 280);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 4;
+        for (let cx = 380; cx <= 644; cx += 66) {
+          ctx.beginPath(); ctx.moveTo(cx, 110); ctx.lineTo(cx, 390); ctx.stroke();
+        }
+        for (let cy = 148; cy < 380; cy += 48) {
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(382, cy, 260, 4);
+          for (let bx = 390; bx < 632; bx += 16) {
+            ctx.fillStyle = itemPalette[(bx + cy) % itemPalette.length];
+            ctx.fillRect(bx, cy - 30, 10, 30);
+          }
+        }
+
+        // Cashier Counter on left-center
+        ctx.fillStyle = '#004a99';
+        ctx.fillRect(26, 368, 220, 118);
+        ctx.fillStyle = '#ffd100';
+        ctx.fillRect(26, 368, 220, 16);
+
+        // Promotional Window Posters (Left & Right Glass Panels)
+        ctx.fillStyle = '#ffd100';
+        ctx.fillRect(58, 175, 112, 146);
+        ctx.fillStyle = '#e11d2a';
+        ctx.fillRect(58, 175, 112, 34);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('PROMO', 114, 198);
+        ctx.fillStyle = '#004a99';
+        ctx.font = '900 28px sans-serif';
+        ctx.fillText('HEMAT', 114, 246);
+        ctx.fillStyle = '#e11d2a';
+        ctx.font = '900 24px sans-serif';
+        ctx.fillText('50%', 114, 288);
+
+        ctx.fillStyle = '#0056b3';
+        ctx.fillRect(854, 175, 112, 146);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 22px sans-serif';
+        ctx.fillText('POINT', 910, 220);
+        ctx.fillStyle = '#ffd100';
+        ctx.font = '900 20px sans-serif';
+        ctx.fillText('COFFEE', 910, 255);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.fillText('Rp 15.000', 910, 294);
+
+        // Aluminum Storefront Mullions & Center Double Glass Sliding Doors
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 14;
+        ctx.strokeRect(6, 6, w - 12, h - 12);
+        [356, 668].forEach((mx) => {
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(mx - 7, 0, 14, h);
+        });
+        // Door frames & stainless push handles
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(366, 76, 144, h - 84);
+        ctx.strokeRect(514, 76, 144, h - 84);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(492, 245, 10, 95);
+        ctx.fillRect(522, 245, 10, 95);
+
+        // Blue-Yellow-Red glass safety strip across doors & windows
+        ctx.fillStyle = 'rgba(0,86,179,0.88)';
+        ctx.fillRect(10, 286, w - 20, 12);
+        ctx.fillStyle = 'rgba(255,209,0,0.92)';
+        ctx.fillRect(10, 298, w - 20, 10);
+        ctx.fillStyle = 'rgba(225,29,42,0.88)';
+        ctx.fillRect(10, 308, w - 20, 10);
+
+        // Subtle diagonal glass reflection sheen
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.beginPath();
+        ctx.moveTo(140, 0); ctx.lineTo(290, 0); ctx.lineTo(120, h); ctx.lineTo(0, h);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(680, 0); ctx.lineTo(800, 0); ctx.lineTo(640, h); ctx.lineTo(520, h);
+        ctx.closePath(); ctx.fill();
+
+        // Dark concrete kickplate at bottom
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, h - 32, 356, 32);
+        ctx.fillRect(668, h - 32, 356, 32);
+      }, { clamp: true }),
+
+      indomaretStorefrontEmissive: makeCanvasTex(512, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#d8ecff';
+        ctx.fillRect(6, 6, w - 12, h - 22);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, h - 16, 178, 16);
+        ctx.fillRect(334, h - 16, 178, 16);
+      }, { clamp: true }),
+
+      alfamartStorefront: makeCanvasTex(1024, 512, (ctx, w, h) => {
+        // Warm bright Alfamart interior
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#fff7ed');
+        bg.addColorStop(0.25, '#f8fafc');
+        bg.addColorStop(0.75, '#e2e8f0');
+        bg.addColorStop(1, '#94a3b8');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Bright ceiling LED panels
+        ctx.fillStyle = '#ffffff';
+        for (let lx = 56; lx < w; lx += 192) {
+          ctx.fillRect(lx, 18, 128, 16);
+        }
+
+        const itemPalette = ['#dc2626', '#facc15', '#2563eb', '#16a34a', '#ea580c', '#ffffff', '#0891b2', '#9333ea'];
+        function drawAlfaShelf(sx, sy, sw, sh, rows) {
+          ctx.fillStyle = '#f1f5f9';
+          ctx.fillRect(sx, sy, sw, sh);
+          const rh = sh / rows;
+          for (let r = 0; r < rows; r++) {
+            const ry = sy + r * rh;
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(sx, ry + rh - 5, sw, 5);
+            for (let ix = sx + 6; ix < sx + sw - 16; ix += 18) {
+              ctx.fillStyle = itemPalette[(Math.floor(ix + r * 5)) % itemPalette.length];
+              const ih = rh * (0.55 + ((ix + r * 2) % 3) * 0.1);
+              ctx.fillRect(ix, ry + rh - 5 - ih, 13, ih);
+            }
+          }
+          ctx.fillStyle = '#d91c24';
+          ctx.fillRect(sx, sy - 14, sw, 14);
+        }
+        drawAlfaShelf(24, 130, 320, 290, 5);
+        drawAlfaShelf(680, 130, 320, 290, 5);
+
+        // Chilled drink coolers in back
+        ctx.fillStyle = '#dbeafe';
+        ctx.fillRect(380, 110, 264, 280);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 4;
+        for (let cx = 380; cx <= 644; cx += 66) {
+          ctx.beginPath(); ctx.moveTo(cx, 110); ctx.lineTo(cx, 390); ctx.stroke();
+        }
+        for (let cy = 148; cy < 380; cy += 48) {
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(382, cy, 260, 4);
+          for (let bx = 390; bx < 632; bx += 16) {
+            ctx.fillStyle = itemPalette[(bx + cy * 2) % itemPalette.length];
+            ctx.fillRect(bx, cy - 30, 10, 30);
+          }
+        }
+
+        // Red-Yellow Cashier Counter on right-center
+        ctx.fillStyle = '#d91c24';
+        ctx.fillRect(778, 368, 220, 118);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(778, 368, 220, 16);
+
+        // JSM Promo & Alfagift Window Posters
+        ctx.fillStyle = '#d91c24';
+        ctx.fillRect(58, 172, 116, 150);
+        ctx.fillStyle = '#facc15';
+        ctx.font = '900 28px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('JSM', 116, 214);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 22px sans-serif';
+        ctx.fillText('PROMO', 116, 248);
+        ctx.fillStyle = '#facc15';
+        ctx.font = '900 24px sans-serif';
+        ctx.fillText('MURAH!', 116, 292);
+
+        ctx.fillStyle = '#004b93';
+        ctx.fillRect(850, 172, 116, 150);
+        ctx.fillStyle = '#facc15';
+        ctx.font = '900 22px sans-serif';
+        ctx.fillText('ALFA', 908, 218);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 24px sans-serif';
+        ctx.fillText('GIFT', 908, 252);
+        ctx.font = 'bold 16px sans-serif';
+        ctx.fillText('GRATIS ONGKIR', 908, 294);
+
+        // Aluminum Frames & Double Glass Doors
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 14;
+        ctx.strokeRect(6, 6, w - 12, h - 12);
+        [356, 668].forEach((mx) => {
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(mx - 7, 0, 14, h);
+        });
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(366, 76, 144, h - 84);
+        ctx.strokeRect(514, 76, 144, h - 84);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(492, 245, 10, 95);
+        ctx.fillRect(522, 245, 10, 95);
+
+        // Red-Yellow-Blue glass safety band
+        ctx.fillStyle = 'rgba(217,28,36,0.90)';
+        ctx.fillRect(10, 286, w - 20, 12);
+        ctx.fillStyle = 'rgba(250,204,21,0.92)';
+        ctx.fillRect(10, 298, w - 20, 10);
+        ctx.fillStyle = 'rgba(0,75,147,0.88)';
+        ctx.fillRect(10, 308, w - 20, 10);
+
+        // Diagonal glass reflection
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.beginPath();
+        ctx.moveTo(160, 0); ctx.lineTo(310, 0); ctx.lineTo(140, h); ctx.lineTo(10, h);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(700, 0); ctx.lineTo(820, 0); ctx.lineTo(660, h); ctx.lineTo(540, h);
+        ctx.closePath(); ctx.fill();
+
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, h - 32, 356, 32);
+        ctx.fillRect(668, h - 32, 356, 32);
+      }, { clamp: true }),
+
+      alfamartStorefrontEmissive: makeCanvasTex(512, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#fff0db';
+        ctx.fillRect(6, 6, w - 12, h - 22);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, h - 16, 178, 16);
+        ctx.fillRect(334, h - 16, 178, 16);
+      }, { clamp: true }),
+
+      atmScreenTex: makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#0f294a';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#1d4ed8';
+        ctx.fillRect(14, 14, w - 28, 44);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 28px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('ATM 24 JAM', w / 2, 46);
+        // Glowing blue ATM monitor
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(30, 74, w - 60, 86);
+        ctx.fillStyle = '#0c4a6e';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText('TARIK TUNAI', w / 2, 122);
+        // Keypad & cash dispenser slot
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(42, 176, 100, 56);
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(156, 186, 66, 18);
+        ctx.fillRect(156, 214, 66, 12);
+      }, { clamp: true }),
+
+      totemIndomaret: makeCanvasTex(256, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#004a99';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(12, 18, w - 24, 150);
+        ctx.fillStyle = '#004a99';
+        ctx.fillRect(18, 24, w - 36, 78);
+        ctx.fillStyle = '#ffd100';
+        ctx.fillRect(18, 102, w - 36, 30);
+        ctx.fillStyle = '#e11d2a';
+        ctx.fillRect(18, 132, w - 36, 30);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 italic 38px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Indomaret', w / 2, 76);
+        ctx.fillStyle = '#ffd100';
+        ctx.font = '900 40px sans-serif';
+        ctx.fillText('24 JAM', w / 2, 245);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(24, 286, w - 48, 86);
+        ctx.fillStyle = '#004a99';
+        ctx.font = '900 32px sans-serif';
+        ctx.fillText('ATM', w / 2, 340);
+        ctx.fillStyle = '#e11d2a';
+        ctx.fillRect(24, 396, w - 48, 86);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 26px sans-serif';
+        ctx.fillText('POINT COFFEE', w / 2, 448);
+      }, { clamp: true }),
+
+      totemAlfamart: makeCanvasTex(256, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#d91c24';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(12, 18, w - 24, 150);
+        ctx.fillStyle = '#d91c24';
+        ctx.fillRect(18, 24, w - 36, 86);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(18, 110, w - 36, 26);
+        ctx.fillStyle = '#004b93';
+        ctx.fillRect(18, 136, w - 36, 26);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 40px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Alfamart', w / 2, 80);
+        ctx.fillStyle = '#facc15';
+        ctx.font = '900 40px sans-serif';
+        ctx.fillText('24 JAM', w / 2, 245);
+        ctx.fillStyle = '#004b93';
+        ctx.fillRect(24, 286, w - 48, 86);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 32px sans-serif';
+        ctx.fillText('ATM', w / 2, 340);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(24, 396, w - 48, 86);
+        ctx.fillStyle = '#b91218';
+        ctx.font = '900 28px sans-serif';
+        ctx.fillText('ALFAGIFT', w / 2, 448);
+      }, { clamp: true }),
+      // 12. V7 ULTRA-SHARP BOTANICAL ALPHA-CUTOUT TREE FOLIAGE & PALM FRONDS
+      treeLeafSprig: makeCanvasTex(512, 512, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        // Deterministic pseudo-random for crisp organic branch sprig
+        let s = 77123;
+        const rnd = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+
+        // Central woody twig & forked sub-twigs
+        ctx.strokeStyle = '#4a3322';
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.moveTo(256, 488); ctx.quadraticCurveTo(252, 310, 256, 86); ctx.stroke();
+        const twigs = [
+          [256, 405, 118, 295], [256, 390, 398, 282],
+          [255, 315, 96, 205],  [256, 300, 418, 194],
+          [255, 225, 134, 128], [256, 215, 382, 124]
+        ];
+        ctx.lineWidth = 5;
+        twigs.forEach(([x1, y1, x2, y2]) => {
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo((x1 + x2) * 0.5, (y1 + y2) * 0.5 + 12, x2, y2); ctx.stroke();
+        });
+
+        function drawLeaf(cx, cy, len, wid, ang, shade) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ang);
+          const g = ctx.createLinearGradient(-len * 0.5, 0, len * 0.5, 0);
+          const r1 = Math.round(22 + shade * 38);
+          const g1 = Math.round(72 + shade * 78);
+          const b1 = Math.round(18 + shade * 24);
+          const r2 = Math.round(38 + shade * 56);
+          const g2 = Math.round(112 + shade * 82);
+          const b2 = Math.round(24 + shade * 28);
+          g.addColorStop(0, `rgb(${r1},${g1},${b1})`);
+          g.addColorStop(0.55, `rgb(${r2},${g2},${b2})`);
+          g.addColorStop(1, `rgb(${Math.min(255, r2 + 22)},${Math.min(255, g2 + 24)},${b2 + 8})`);
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(-len * 0.5, 0);
+          ctx.bezierCurveTo(-len * 0.2, -wid, len * 0.25, -wid * 0.9, len * 0.55, 0);
+          ctx.bezierCurveTo(len * 0.25, wid * 0.9, -len * 0.2, wid, -len * 0.5, 0);
+          ctx.closePath();
+          ctx.fill();
+          // Crisp central midrib vein for high-DPI sharpness
+          ctx.strokeStyle = `rgba(185,228,125,${0.25 + shade * 0.25})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(-len * 0.45, 0); ctx.lineTo(len * 0.46, 0); ctx.stroke();
+          ctx.restore();
+        }
+
+        // Deep shaded back leaves first (creates rich 3D canopy volume)
+        for (let i = 0; i < 38; i++) {
+          const a = rnd() * Math.PI * 2;
+          const rad = 28 + rnd() * 165;
+          const cx = 256 + Math.cos(a) * rad;
+          const cy = 248 + Math.sin(a) * rad * 0.96;
+          drawLeaf(cx, cy, 54 + rnd() * 34, 18 + rnd() * 12, a + (rnd() - 0.5) * 0.9, 0.12 + rnd() * 0.30);
+        }
+        // Bright sunlit mid & outer individual tropical leaves
+        for (let i = 0; i < 48; i++) {
+          const a = rnd() * Math.PI * 2;
+          const rad = 18 + rnd() * 182;
+          const cx = 256 + Math.cos(a) * rad;
+          const cy = 242 + Math.sin(a) * rad * 0.95;
+          const sunBias = Math.max(0, 1 - cy / 460);
+          drawLeaf(cx, cy, 46 + rnd() * 32, 16 + rnd() * 11, a + (rnd() - 0.5) * 0.85, 0.38 + sunBias * 0.48 + rnd() * 0.18);
+        }
+      }, { clamp: true }),
+
+      treeLeafLight: makeCanvasTex(512, 512, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        let s = 99431;
+        const rnd = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+
+        ctx.strokeStyle = '#533a26';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(256, 480); ctx.lineTo(256, 95); ctx.stroke();
+
+        function drawSunLeaf(cx, cy, len, wid, ang, shade) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ang);
+          const g = ctx.createLinearGradient(-len * 0.5, 0, len * 0.5, 0);
+          g.addColorStop(0, `rgb(${Math.round(36 + shade * 42)},${Math.round(92 + shade * 68)},${Math.round(22 + shade * 24)})`);
+          g.addColorStop(1, `rgb(${Math.round(82 + shade * 62)},${Math.round(148 + shade * 66)},${Math.round(32 + shade * 30)})`);
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(-len * 0.5, 0);
+          ctx.bezierCurveTo(-len * 0.18, -wid, len * 0.24, -wid * 0.88, len * 0.54, 0);
+          ctx.bezierCurveTo(len * 0.24, wid * 0.88, -len * 0.18, wid, -len * 0.5, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(218,248,155,0.34)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(-len * 0.44, 0); ctx.lineTo(len * 0.44, 0); ctx.stroke();
+          ctx.restore();
+        }
+
+        for (let i = 0; i < 82; i++) {
+          const a = rnd() * Math.PI * 2;
+          const rad = 16 + rnd() * 185;
+          const cx = 256 + Math.cos(a) * rad;
+          const cy = 246 + Math.sin(a) * rad * 0.94;
+          drawSunLeaf(cx, cy, 44 + rnd() * 34, 15 + rnd() * 11, a + (rnd() - 0.5) * 0.9, 0.30 + rnd() * 0.65);
+        }
+      }, { clamp: true }),
+
+      treeBlossomSprig: makeCanvasTex(512, 512, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        let s = 44517;
+        const rnd = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+
+        ctx.strokeStyle = '#5a3f2b';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(256, 480); ctx.lineTo(256, 110); ctx.stroke();
+
+        // Lush green Tabebuya leaves base
+        for (let i = 0; i < 58; i++) {
+          const a = rnd() * Math.PI * 2;
+          const rad = 20 + rnd() * 175;
+          const cx = 256 + Math.cos(a) * rad;
+          const cy = 248 + Math.sin(a) * rad * 0.95;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(a + (rnd() - 0.5) * 0.8);
+          ctx.fillStyle = `rgb(${32 + Math.floor(rnd() * 32)},${94 + Math.floor(rnd() * 58)},${28 + Math.floor(rnd() * 22)})`;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 28 + rnd() * 16, 11 + rnd() * 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        // Iconic Jakarta/Surabaya Tabebuya pink & soft white blossom clusters
+        for (let f = 0; f < 34; f++) {
+          const a = rnd() * Math.PI * 2;
+          const rad = 24 + rnd() * 178;
+          const fx = 256 + Math.cos(a) * rad;
+          const fy = 240 + Math.sin(a) * rad * 0.92;
+          const petals = 5;
+          const pRad = 12 + rnd() * 9;
+          for (let p = 0; p < petals; p++) {
+            const pa = (p / petals) * Math.PI * 2 + rnd() * 0.3;
+            ctx.fillStyle = rnd() > 0.35 ? '#f9a8d4' : '#fbcfe8';
+            ctx.beginPath();
+            ctx.ellipse(fx + Math.cos(pa) * pRad * 0.72, fy + Math.sin(pa) * pRad * 0.72, pRad * 0.62, pRad * 0.42, pa, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath(); ctx.arc(fx, fy, 4.2, 0, Math.PI * 2); ctx.fill();
+        }
+      }, { clamp: true }),
+
+      palmFrondTex: makeCanvasTex(512, 512, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        // Tapered central green-olive palm rachis stem from bottom (y=504) to tip (y=16)
+        const stemGrad = ctx.createLinearGradient(256, 504, 256, 16);
+        stemGrad.addColorStop(0, '#6b7d2c');
+        stemGrad.addColorStop(0.5, '#4b7e24');
+        stemGrad.addColorStop(1, '#2f6b1e');
+        ctx.strokeStyle = stemGrad;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 11;
+        ctx.beginPath(); ctx.moveTo(256, 504); ctx.lineTo(256, 22); ctx.stroke();
+
+        // 26 pairs of sharp arched pinnate tropical palm leaflets along both sides
+        for (let i = 0; i < 26; i++) {
+          const t = i / 25; // 0 = base, 1 = tip
+          const y = 472 - t * 440;
+          const envelope = Math.sin(Math.pow(t, 0.72) * Math.PI);
+          const leafLen = 48 + envelope * 188;
+          const leafW = 7.5 + envelope * 6.5;
+
+          [-1, 1].forEach((side) => {
+            ctx.save();
+            ctx.translate(256, y);
+            const g = ctx.createLinearGradient(0, 0, side * leafLen, -leafLen * 0.32);
+            const shade = 0.75 + (i % 3) * 0.12;
+            g.addColorStop(0, `rgb(${Math.round(34 * shade)},${Math.round(108 * shade)},${Math.round(28 * shade)})`);
+            g.addColorStop(0.65, `rgb(${Math.round(52 * shade)},${Math.round(142 * shade)},${Math.round(34 * shade)})`);
+            g.addColorStop(1, `rgb(${Math.round(84 * shade)},${Math.round(166 * shade)},${Math.round(44 * shade)})`);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(side * leafLen * 0.52, -leafLen * 0.28 - leafW, side * leafLen, -leafLen * 0.14);
+            ctx.quadraticCurveTo(side * leafLen * 0.52, -leafLen * 0.10 + leafW * 0.45, 0, 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          });
+        }
+      }, { clamp: true }),
+
+      treeGroundShadow: makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 122);
+        g.addColorStop(0.0, 'rgba(8,14,10,0.52)');
+        g.addColorStop(0.55, 'rgba(8,14,10,0.34)');
+        g.addColorStop(0.82, 'rgba(8,14,10,0.12)');
+        g.addColorStop(1.0, 'rgba(8,14,10,0.0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(128, 128, 122, 0, Math.PI * 2); ctx.fill();
+      }, { clamp: true })
     };
     return _pbrCache;
   }
@@ -803,31 +1565,31 @@
 
     function bakePreset(key, topHex, horizonHex, groundHex, sunHex, sunY) {
       const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 256;
+      c.width = 1024;
+      c.height = 512;
       const ctx = c.getContext('2d');
 
-      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      const grad = ctx.createLinearGradient(0, 0, 0, 512);
       grad.addColorStop(0.0, topHex);
       grad.addColorStop(0.46, horizonHex);
       grad.addColorStop(0.51, groundHex);
       grad.addColorStop(1.0, '#0a0f12');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 512, 256);
+      ctx.fillRect(0, 0, 1024, 512);
 
       // Sun / Moon bright specular lobe for realistic car-paint & visor highlights
-      const sg = ctx.createRadialGradient(256, sunY, 4, 256, sunY, 64);
+      const sg = ctx.createRadialGradient(512, sunY * 2, 8, 512, sunY * 2, 128);
       sg.addColorStop(0.0, sunHex);
       sg.addColorStop(0.35, sunHex + '88');
       sg.addColorStop(1.0, 'rgba(255,255,255,0)');
       ctx.fillStyle = sg;
-      ctx.fillRect(0, 0, 512, 256);
+      ctx.fillRect(0, 0, 1024, 512);
 
       // City skyline neon bounce at horizon for night reflections
       if (key === 'night') {
         for (let i = 0; i < 48; i++) {
           ctx.fillStyle = i % 3 === 0 ? '#ffd16688' : (i % 2 === 0 ? '#38bdf877' : '#22c55e66');
-          ctx.fillRect(i * 11, 118 + (i % 5) * 2, 6, 12);
+          ctx.fillRect(i * 22, 236 + (i % 5) * 4, 12, 24);
         }
       }
 
@@ -1298,6 +2060,7 @@
 
   window.OjolUltraGFX = {
     setTexSRGB,
+    setMaxAnisotropy,
     setRendererSRGB,
     getUltraPBRTextures,
     createGlowSprite,

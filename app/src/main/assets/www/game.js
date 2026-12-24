@@ -66,6 +66,10 @@
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, deviceProfile.maxDpr || 1.75));
   renderer.setSize(window.innerWidth, window.innerHeight);
   window.OjolUltraGFX.setRendererSRGB(renderer);
+  if (window.OjolUltraGFX.setMaxAnisotropy && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) {
+    window.OjolUltraGFX.setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
+  }
+  canvas.classList.add('hd-sharp');
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = deviceProfile.tier === 'ultrahd' ? 1.15 : 1.09;
   renderer.shadowMap.enabled = !!deviceProfile.shadows;
@@ -191,6 +195,17 @@
   });
 
   // Ojol Order System: GoRide + GoRide Lintas Kota + GoFood!
+  if (world.MINIMARKETS) {
+    world.MINIMARKETS.forEach((mm) => {
+      ORDER_SPOTS.push({
+        name: mm.name,
+        x: mm.x + Math.sin(mm.rotY) * 9.5,
+        z: mm.z + Math.cos(mm.rotY) * 9.5,
+        isResto: true
+      });
+    });
+  }
+
   const CUSTOMER_NAMES = [
     'Budi Santoso', 'Siti Rahmawati', 'Dimas Pratama', 'Rina Wijaya',
     'Agus Setiawan', 'Nadia Putri', 'Pak Hendra', 'Kak Nisa',
@@ -602,14 +617,20 @@
 
   pitstopBtn.addEventListener('click', () => {
     if (!currentPitStop) return;
-    if (playerData.money < 10000) {
+    if (playerData.money < 8000) {
       showToast('⚠️ Saldo belum cukup! Selesaikan order dulu.');
       return;
     }
     if (currentPitStop.type === 'spbu') {
+      if (playerData.money < 15000) { showToast('⚠️ Saldo belum cukup (butuh Rp 15.000).'); return; }
       playerData.money -= 15000;
       playerData.fuel = 100;
       showToast('⛽ Bensin Honda BeAT 2026 penuh 100%!');
+    } else if (currentPitStop.type === 'indomaret' || currentPitStop.type === 'alfamart') {
+      playerData.money -= 8000;
+      playerData.stamina = 100;
+      const storeLabel = currentPitStop.type === 'indomaret' ? 'Indomaret' : 'Alfamart';
+      showToast(`🏪 Beli minuman dingin & roti di ${storeLabel}! Stamina 100%!`);
     } else {
       playerData.money -= 10000;
       playerData.stamina = 100;
@@ -658,6 +679,17 @@
     mapCtx.beginPath(); mapCtx.moveTo(-140, railZ); mapCtx.lineTo(140, railZ); mapCtx.stroke();
 
     mapCtx.fillStyle = '#38bdf8';
+    if (world.MINIMARKETS) {
+      world.MINIMARKETS.forEach((mm) => {
+        const mx = (mm.x - px) * scale;
+        const mz = (mm.z - pz) * scale;
+        if (Math.abs(mx) < 62 && Math.abs(mz) < 62) {
+          mapCtx.fillStyle = mm.type === 'indomaret' ? '#3b82f6' : '#ef4444';
+          mapCtx.fillRect(mx - 2.5, mz - 2.5, 5, 5);
+        }
+      });
+    }
+
     world.STATIONS.forEach((st) => {
       mapCtx.fillRect((st.x - px) * scale - 3, (st.z - pz) * scale - 3, 6, 6);
     });
@@ -787,10 +819,10 @@
 
   // Live 4-Tier Ultra HD Max Graphics Switcher
   const GRAPHICS_CFG = {
-    lite:    { dpr: 0.95, shadows: false, shadowSize: 512,  exp: 1.02 },
-    high:    { dpr: 1.35, shadows: true,  shadowSize: 1024, exp: 1.08 },
-    ultra:   { dpr: 1.75, shadows: true,  shadowSize: 1536, exp: 1.12 },
-    ultrahd: { dpr: 2.0,  shadows: true,  shadowSize: 2048, exp: 1.16 }
+    lite:    { dpr: 1.05, shadows: false, shadowSize: 512,  exp: 1.04 },
+    high:    { dpr: 1.55, shadows: true,  shadowSize: 1536, exp: 1.10 },
+    ultra:   { dpr: 2.0,  shadows: true,  shadowSize: 2048, exp: 1.14 },
+    ultrahd: { dpr: 2.35, shadows: true,  shadowSize: 2048, exp: 1.18 }
   };
 
   document.querySelectorAll('#graphics-presets .preset-btn').forEach((btn) => {
@@ -892,6 +924,18 @@
     });
   }
 
+  const btnSharpModal = document.getElementById('toggle-sharpness-btn');
+  if (btnSharpModal) {
+    let sharpOn = true;
+    btnSharpModal.addEventListener('click', () => {
+      sharpOn = !sharpOn;
+      canvas.classList.toggle('hd-sharp', sharpOn);
+      btnSharpModal.classList.toggle('active', sharpOn);
+      btnSharpModal.textContent = sharpOn ? '✨ Ketajaman HD: ON' : '✨ Ketajaman HD: OFF';
+      showToast(sharpOn ? '✨ Mode Ketajaman HD & Kontras Realistis Aktif!' : 'Mode Warna Standar Aktif');
+    });
+  }
+
   const btnTtsModal = document.getElementById('toggle-tts-btn');
   btnTtsModal.addEventListener('click', () => {
     const next = !window.OjolAudio.ttsEnabled;
@@ -974,6 +1018,43 @@
       bike.group.position.z = Math.max(-1720, Math.min(1720, bike.group.position.z));
       bike.group.rotation.y = phys.heading;
 
+      // Closed Railway Crossing Gate (Palang Pintu Kereta Api) Physical Stop Barrier for Player!
+      if (world.crossings) {
+        for (let c = 0; c < world.crossings.length; c++) {
+          const cr = world.crossings[c];
+          if (!cr.closed) continue;
+          if (cr.railAxis === 'z') {
+            // KRL N-S crossing an E-W road at x = 32, z = cr.z
+            if (Math.abs(bike.group.position.z - cr.z) < 10.5) {
+              const dxGate = bike.group.position.x - cr.x;
+              if (Math.abs(dxGate) < 11.4 && Math.abs(dxGate) > 7.2) {
+                bike.group.position.x = cr.x + (dxGate >= 0 ? 11.45 : -11.45);
+                phys.speed *= 0.08;
+                if (!phys.lastGateWarn || (elapsed - phys.lastGateWarn) > 3.2) {
+                  phys.lastGateWarn = elapsed;
+                  showToast('🚧 Palang Pintu Kereta Tertutup! Tunggu KRL melintas...');
+                  vibrate(45);
+                }
+              }
+            }
+          } else {
+            // PT KAI E-W crossing a N-S road at z = 328, x = cr.x
+            if (Math.abs(bike.group.position.x - cr.x) < 10.5) {
+              const dzGate = bike.group.position.z - cr.z;
+              if (Math.abs(dzGate) < 11.4 && Math.abs(dzGate) > 7.2) {
+                bike.group.position.z = cr.z + (dzGate >= 0 ? 11.45 : -11.45);
+                phys.speed *= 0.08;
+                if (!phys.lastGateWarn || (elapsed - phys.lastGateWarn) > 3.2) {
+                  phys.lastGateWarn = elapsed;
+                  showToast('🚧 Palang Pintu Kereta Tertutup! Tunggu PT KAI melintas...');
+                  vibrate(45);
+                }
+              }
+            }
+          }
+        }
+      }
+
       // Collisions
       for (let i = 0; i < world.colliders.length; i++) {
         const c = world.colliders[i];
@@ -1035,7 +1116,9 @@
         pitstopPrompt.classList.remove('hidden');
         pitstopBtn.textContent = currentPitStop.type === 'spbu'
           ? `⛽ ${currentPitStop.name} — Isi Bensin (Rp 15.000)`
-          : `🍛 ${currentPitStop.name} — Makan Stamina (Rp 10.000)`;
+          : ((currentPitStop.type === 'indomaret' || currentPitStop.type === 'alfamart')
+            ? `🏪 ${currentPitStop.name} — Beli Minum & Snack (Rp 8.000)`
+            : `🍛 ${currentPitStop.name} — Makan Stamina (Rp 10.000)`);
       } else {
         pitstopPrompt.classList.add('hidden');
       }

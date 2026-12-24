@@ -129,6 +129,7 @@
   scene.add(beaconGroup);
 
   let activePassenger = null;
+  const departingPassengers = [];
 
   // Vehicle Physics State
   const phys = {
@@ -326,6 +327,27 @@
   document.getElementById('btn-accept-order').addEventListener('click', acceptOrder);
   document.getElementById('btn-reject-order').addEventListener('click', rejectOrder);
 
+  function finishOrderReward(o) {
+    const tip = Math.random() > 0.45 ? 5000 : 2000;
+    const totalEarn = o.fare + tip;
+    playerData.money += totalEarn;
+    playerData.trips += 1;
+    playerData.stamina = Math.max(15, playerData.stamina - 4);
+    savePlayer();
+
+    foodBox.visible = false;
+    window.OjolAudio.playCash();
+    vibrate(140);
+    showToast(`🎉 ${o.service} Selesai! +${formatRp(totalEarn)} (Termasuk Tip ${formatRp(tip)} & ★5.0)`);
+    window.OjolAudio.announce(`Orderan selesai. Anda menerima ${totalEarn} rupiah. Terima kasih!`);
+
+    orderState.activeOrder = null;
+    orderState.status = 'idle';
+    orderState.nextOfferTimer = 5.8;
+    beaconGroup.visible = false;
+    gpsArrowGroup.visible = false;
+  }
+
   function updateOrders(dt, time) {
     const px = bike.group.position.x;
     const pz = bike.group.position.z;
@@ -334,6 +356,31 @@
     const titleEl = document.getElementById('hud-order-title');
     const subEl = document.getElementById('hud-order-sub');
     const distEl = document.getElementById('hud-order-dist');
+
+    // Animate recently dropped-off passengers walking naturally to the sidewalk
+    for (let i = departingPassengers.length - 1; i >= 0; i--) {
+      const dp = departingPassengers[i];
+      dp.timer -= dt;
+      const toX = dp.destX - dp.char.group.position.x;
+      const toZ = dp.destZ - dp.char.group.position.z;
+      const rem = Math.hypot(toX, toZ);
+      if (rem > 0.45) {
+        const ang = Math.atan2(toX, toZ);
+        let diff = ang - dp.char.group.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        dp.char.group.rotation.y += diff * Math.min(1, dt * 7);
+        dp.char.group.position.x += Math.sin(ang) * 1.45 * dt;
+        dp.char.group.position.z += Math.cos(ang) * 1.45 * dt;
+        window.OjolVehicles.animateHuman(dp.char, time, 'walk', { dt, isRaining });
+      } else {
+        window.OjolVehicles.animateHuman(dp.char, time, 'idle', { dt, isRaining, lookTarget: bike.group.position });
+      }
+      if (dp.timer <= 0) {
+        if (dp.char.group.parent) dp.char.group.parent.remove(dp.char.group);
+        departingPassengers.splice(i, 1);
+      }
+    }
 
     if (beaconGroup.visible) {
       const s = 1 + Math.sin(time * 4.5) * 0.12;
@@ -445,31 +492,98 @@
       }
 
       if (d < 10.5 && speedKmh < 12) {
-        const tip = Math.random() > 0.45 ? 5000 : 2000;
-        const totalEarn = o.fare + tip;
-        playerData.money += totalEarn;
-        playerData.trips += 1;
-        playerData.stamina = Math.max(15, playerData.stamina - 4);
-        savePlayer();
+        if (o.isFood) {
+          if (activePassenger) {
+            departingPassengers.push({
+              char: activePassenger,
+              destX: activePassenger.group.position.x + 4.5,
+              destZ: activePassenger.group.position.z + 3.0,
+              timer: 6.5
+            });
+            activePassenger = null;
+          }
+          finishOrderReward(o);
+        } else if (activePassenger) {
+          // Start 3-Phase Realistic Passenger Dismount Animation (Zero Teleport!)
+          orderState.status = 'alighting';
+          orderState.alightElapsed = 0;
+          orderState.helmetRemoved = false;
 
-        foodBox.visible = false;
-        if (activePassenger && !o.isFood) {
+          const seatWorld = new THREE.Vector3();
+          bike.pillionAnchor.getWorldPosition(seatWorld);
           bike.pillionAnchor.remove(activePassenger.group);
           scene.add(activePassenger.group);
-          activePassenger.group.position.set(px + 2.2, 0.14, pz);
-          activePassenger.setHelmet(false);
+          activePassenger.group.position.copy(seatWorld);
+          activePassenger.group.rotation.set(0, phys.heading, 0);
+
+          const leftX = Math.cos(phys.heading);
+          const leftZ = -Math.sin(phys.heading);
+          orderState.alightStart = seatWorld.clone();
+          orderState.alightStand = new THREE.Vector3(
+            bike.group.position.x + leftX * 1.38,
+            0.16,
+            bike.group.position.z + leftZ * 1.38
+          );
+
+          showToast(`🛵 ${o.customer} melangkah turun & melepas helm Gojek...`);
         }
+      }
+    } else if (orderState.status === 'alighting') {
+      // Gently hold bike steady while passenger steps off safely
+      phys.speed *= Math.max(0, 1 - dt * 8.0);
+      orderState.alightElapsed += dt;
+      const el = orderState.alightElapsed;
 
-        window.OjolAudio.playCash();
-        vibrate(140);
-        showToast(`🎉 ${o.service} Selesai! +${formatRp(totalEarn)} (Termasuk Tip ${formatRp(tip)} & ★5.0)`);
-        window.OjolAudio.announce(`Orderan selesai. Anda menerima ${totalEarn} rupiah. Terima kasih!`);
+      titleEl.textContent = `${o.customer} sedang turun...`;
+      subEl.textContent = el < 1.05
+        ? 'Melangkah turun dari jok Honda BeAT 2026'
+        : (el < 2.15 ? 'Melepas helm hijau & menyerahkan ongkos' : 'Mengucapkan terima kasih');
+      distEl.textContent = 'TIBA';
 
-        orderState.activeOrder = null;
-        orderState.status = 'idle';
-        orderState.nextOfferTimer = 5.8;
-        beaconGroup.visible = false;
-        gpsArrowGroup.visible = false;
+      if (activePassenger) {
+        if (el < 1.05) {
+          // Phase 1: Right leg swings smoothly over pillion seat to stand beside bike
+          const p = el / 1.05;
+          const ease = p * p * (3 - 2 * p);
+          activePassenger.group.position.lerpVectors(orderState.alightStart, orderState.alightStand, ease);
+          activePassenger.group.position.y = orderState.alightStart.y * (1 - ease) + 0.16 * ease;
+          window.OjolVehicles.animateHuman(activePassenger, time, 'dismount', { dt, isRaining, progress: p });
+        } else if (el < 2.15) {
+          // Phase 2: Turn toward driver, raise both hands & take off Gojek helmet
+          const p = (el - 1.05) / 1.10;
+          activePassenger.group.position.copy(orderState.alightStand);
+          const faceDriver = Math.atan2(px - activePassenger.group.position.x, pz - activePassenger.group.position.z);
+          let diff = faceDriver - activePassenger.group.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          activePassenger.group.rotation.y += diff * Math.min(1, dt * 8.5);
+
+          if (p > 0.56 && !orderState.helmetRemoved) {
+            orderState.helmetRemoved = true;
+            activePassenger.setHelmet(false);
+          }
+          window.OjolVehicles.animateHuman(activePassenger, time, 'removeHelmet', {
+            dt, isRaining, progress: p, lookTarget: bike.group.position
+          });
+        } else if (el < 2.95) {
+          // Phase 3: Polite nod & friendly thank-you gesture
+          const p = (el - 2.15) / 0.80;
+          window.OjolVehicles.animateHuman(activePassenger, time, 'thankYou', {
+            dt, isRaining, progress: p, lookTarget: bike.group.position
+          });
+        } else {
+          // Phase 4: Passenger walks naturally away toward the sidewalk / destination!
+          const leftX = Math.cos(phys.heading);
+          const leftZ = -Math.sin(phys.heading);
+          departingPassengers.push({
+            char: activePassenger,
+            destX: orderState.alightStand.x + leftX * 6.8,
+            destZ: orderState.alightStand.z + leftZ * 6.8,
+            timer: 7.5
+          });
+          activePassenger = null;
+          finishOrderReward(o);
+        }
       }
     }
   }

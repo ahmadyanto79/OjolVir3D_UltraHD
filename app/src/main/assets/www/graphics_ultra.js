@@ -440,6 +440,223 @@
       ctx.fillRect(0, 0, w, h);
     }, { clamp: true });
 
+    // 9. V4 ULTRA REALISTIC PBR TEXTURES (Anti-8-bit & Anti-Blur)
+    // Sharp sidewalk UV tiling per ~5.6m segment (matches rotated E-W & N-S sidewalk segments)
+    sidewalkAlbedo.repeat.set(1, 58);
+    sidewalkBump.repeat.set(1, 58);
+
+    // 9a. Fine Veined Italian/Indonesian Marble (Monas, Gedung Sate, Tugu, Plazas)
+    const marbleAlbedo = makeCanvasTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#f2f4f7';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 4000; i++) {
+        const v = 232 + Math.floor(Math.random() * 18);
+        ctx.fillStyle = `rgb(${v},${v},${v - 2})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+      for (let i = 0; i < 42; i++) {
+        ctx.strokeStyle = `rgba(148,163,184,${0.08 + Math.random() * 0.14})`;
+        ctx.lineWidth = 1 + Math.random() * 2.2;
+        ctx.beginPath();
+        let x = Math.random() * w, y = 0;
+        ctx.moveTo(x, y);
+        for (let s = 0; s < 8; s++) {
+          x += (Math.random() - 0.5) * 58;
+          y += h / 8;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(100,116,139,0.24)';
+      ctx.lineWidth = 2;
+      for (let y = 0; y < h; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+      for (let x = 0; x < w; x += 128) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    }, { repeatX: 2, repeatY: 6 });
+
+    const marbleBump = makeCanvasTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#929292';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#404040';
+      ctx.lineWidth = 2;
+      for (let y = 0; y < h; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+      for (let x = 0; x < w; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    }, { linear: true, repeatX: 2, repeatY: 6 });
+
+    // 9b. Indonesian Clay Roof Tiles (Genteng Tanah Liat + Bump)
+    const roofTileAlbedo = makeCanvasTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#8b3419';
+      ctx.fillRect(0, 0, w, h);
+      const rows = 14, cols = 10;
+      const rw = w / cols, rh = h / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = c * rw, y = r * rh;
+          const shade = (Math.random() - 0.5) * 20;
+          const g = ctx.createLinearGradient(x, y, x + rw, y + rh);
+          g.addColorStop(0, `rgb(${Math.round(170 + shade)},${Math.round(74 + shade * 0.5)},${Math.round(38 + shade * 0.3)})`);
+          g.addColorStop(0.55, `rgb(${Math.round(134 + shade)},${Math.round(50 + shade * 0.4)},${Math.round(24 + shade * 0.2)})`);
+          g.addColorStop(1, '#581e0e');
+          ctx.fillStyle = g;
+          ctx.fillRect(x + 1, y + 1, rw - 2, rh - 2);
+          ctx.fillStyle = 'rgba(0,0,0,0.22)';
+          ctx.fillRect(x, y + rh - 3, rw, 3);
+        }
+      }
+    }, { repeatX: 3, repeatY: 3 });
+
+    const roofTileBump = makeCanvasTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#707070';
+      ctx.fillRect(0, 0, w, h);
+      const rows = 14, cols = 10;
+      const rw = w / cols, rh = h / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const g = ctx.createLinearGradient(c * rw, 0, (c + 1) * rw, 0);
+          g.addColorStop(0, '#2e2e2e');
+          g.addColorStop(0.5, '#eaeaea');
+          g.addColorStop(1, '#2e2e2e');
+          ctx.fillStyle = g;
+          ctx.fillRect(c * rw, r * rh, rw, rh - 2);
+        }
+      }
+    }, { linear: true, repeatX: 3, repeatY: 3 });
+
+    // 9c. Realistic Indonesian House / Tropical Plaster Wall (Windows, Roster, Plinth)
+    const houseWall = makeCanvasTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#ebe4d8';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 6000; i++) {
+        const v = 216 + Math.floor(Math.random() * 24);
+        ctx.fillStyle = `rgb(${v},${v - 5},${v - 13})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+      // Natural stone lower plinth
+      ctx.fillStyle = '#7c7b77';
+      ctx.fillRect(0, h - 72, w, 72);
+      ctx.strokeStyle = '#5c5b58';
+      ctx.lineWidth = 2;
+      for (let y = h - 72; y < h; y += 24) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+      // Subtle floor molding line
+      ctx.fillStyle = '#d1c7b7';
+      ctx.fillRect(0, h * 0.48, w, 12);
+
+      // 2 realistic glass windows per floor with wooden frames & curtains
+      [76, 306].forEach((wx) => {
+        [62, 286].forEach((wy) => {
+          ctx.fillStyle = '#5c3a21';
+          ctx.fillRect(wx - 6, wy - 6, 132, 138);
+          const wg = ctx.createLinearGradient(wx, wy, wx, wy + 126);
+          wg.addColorStop(0, '#38546e');
+          wg.addColorStop(0.5, '#1e3246');
+          wg.addColorStop(1, '#13202d');
+          ctx.fillStyle = wg;
+          ctx.fillRect(wx, wy, 120, 126);
+          // Window mullions & glass specular sheen
+          ctx.fillStyle = 'rgba(255,255,255,0.14)';
+          ctx.beginPath();
+          ctx.moveTo(wx + 8, wy + 8); ctx.lineTo(wx + 55, wy + 8); ctx.lineTo(wx + 14, wy + 90);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#5c3a21';
+          ctx.fillRect(wx + 57, wy, 6, 126);
+          ctx.fillRect(wx, wy + 30, 120, 5);
+        });
+      });
+    });
+
+    const houseWallEmissive = makeCanvasTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ffd78c';
+      [38, 153].forEach((wx) => {
+        [31, 143].forEach((wy) => {
+          ctx.fillRect(wx + 2, wy + 2, 56, 58);
+        });
+      });
+    });
+
+    // 9d. Tropical Tree Bark (Albedo + Bump)
+    const barkAlbedo = makeCanvasTex(256, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#4a3525';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 480; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const v = 40 + Math.floor(Math.random() * 44);
+        ctx.fillStyle = `rgb(${v + 26},${v + 11},${v - 4})`;
+        ctx.fillRect(x, y, 2 + Math.random() * 5, 16 + Math.random() * 48);
+      }
+    }, { repeatX: 1, repeatY: 2 });
+
+    const barkBump = makeCanvasTex(256, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 460; i++) {
+        const v = 35 + Math.floor(Math.random() * 185);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 3, 20 + Math.random() * 44);
+      }
+    }, { linear: true, repeatX: 1, repeatY: 2 });
+
+    // 9e. Organic Tropical Foliage Texture (Crisp layered leaves, zero 8-bit blocks)
+    const foliageAlbedo = makeCanvasTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#1b4320';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1100; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const ang = Math.random() * Math.PI * 2;
+        const rx = 9 + Math.random() * 14;
+        const ry = 3.5 + Math.random() * 5.5;
+        const g = 72 + Math.floor(Math.random() * 94);
+        const r = 22 + Math.floor(Math.random() * 44);
+        const b = 18 + Math.floor(Math.random() * 26);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(ang);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+
+    // 9f. Realistic Jakarta Intersection Asphalt (Zebra Crossings + Stop Lines + Yellow Box)
+    const intersectionAlbedo = makeCanvasTex(1024, 1024, (ctx, w, h) => {
+      ctx.fillStyle = '#1e2126';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 18000; i++) {
+        const v = 24 + Math.floor(Math.random() * 34);
+        ctx.fillStyle = `rgb(${v},${v},${v + 3})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+      // Yellow Box Junction
+      ctx.strokeStyle = 'rgba(250,204,21,0.72)';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(268, 268, 488, 488);
+      ctx.beginPath();
+      ctx.moveTo(268, 268); ctx.lineTo(756, 756);
+      ctx.moveTo(756, 268); ctx.lineTo(268, 756);
+      ctx.stroke();
+
+      // Crisp 4-way Zebra Crossings
+      ctx.fillStyle = '#edf2f7';
+      for (let i = 0; i < 9; i++) {
+        const p = 192 + i * 74;
+        ctx.fillRect(p, 48, 38, 126);
+        ctx.fillRect(p, h - 174, 38, 126);
+        ctx.fillRect(48, p, 126, 38);
+        ctx.fillRect(w - 174, p, 126, 38);
+      }
+      // Stop bars
+      ctx.fillRect(184, 18, 656, 14);
+      ctx.fillRect(184, h - 32, 656, 14);
+      ctx.fillRect(18, 184, 14, 656);
+      ctx.fillRect(w - 32, 184, 14, 656);
+    }, { clamp: true });
+
     _pbrCache = {
       asphalt: asphaltAlbedo,
       asphaltBump,
@@ -453,6 +670,16 @@
       buildingGlassRough,
       buildingWarm,
       buildingWarmEmissive,
+      houseWall,
+      houseWallEmissive,
+      marble: marbleAlbedo,
+      marbleBump,
+      roofTile: roofTileAlbedo,
+      roofTileBump,
+      bark: barkAlbedo,
+      barkBump,
+      foliage: foliageAlbedo,
+      intersection: intersectionAlbedo,
       krlSide,
       kaiSide,
       trainWindowEmissive,

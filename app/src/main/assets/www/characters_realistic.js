@@ -485,18 +485,23 @@
     };
   }
 
-  // Lifelike Procedural Motion Capture Animation (Walking with real knee flexion, blinking, rain umbrella, gaze tracking, expressive waving & pillion riding!)
+  function damp(cur, target, speed, dt) {
+    return cur + (target - cur) * Math.min(1, dt * speed);
+  }
+
+  // Lifelike Procedural Motion Capture Animation V4 (Smooth Pose-Blending, Anti-Robot, Dismount/Helmet/ThankYou)
   function animateRealisticHuman(ch, time, state, opts) {
     const o = opts || {};
-    const dt = o.dt || 0.016;
+    const dt = Math.min(0.05, o.dt || 0.016);
     const isRaining = !!o.isRaining;
+    const blend = (state === 'dismount' || state === 'removeHelmet' || state === 'thankYou') ? 11.5 : 9.5;
 
-    // 1. Natural involuntary eye blinking every 2.5 - 5.5 seconds
+    // 1. Natural involuntary eye blinking every 2.4 - 5.8 seconds
     ch.blinkTimer -= dt;
     if (ch.blinkTimer <= 0) {
       if (!ch.isBlinking) {
         ch.isBlinking = true;
-        ch.blinkTimer = 0.13;
+        ch.blinkTimer = 0.12;
         ch.faceMat.map = ch.faceTextures.blink;
       } else {
         ch.isBlinking = false;
@@ -509,133 +514,202 @@
     const holdUmbrella = Boolean(ch.umbrella && isRaining && (state === 'walk' || state === 'idle'));
     if (ch.umbrella) ch.umbrella.visible = holdUmbrella;
 
-    // 3. Natural Gaze Target (turn head subtly toward nearby player bike!)
+    // 3. Natural Gaze Target (turn head smoothly toward nearby player bike!)
     let gazeYaw = Math.sin(time * 0.85 + ch.phase) * 0.24;
-    if (o.lookTarget && state !== 'sit') {
+    if (o.lookTarget && state !== 'sit' && state !== 'dismount') {
       const dx = o.lookTarget.x - ch.group.position.x;
       const dz = o.lookTarget.z - ch.group.position.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 18 && dist > 0.5) {
+      if (dist < 18 && dist > 0.4) {
         const angleToTarget = Math.atan2(dx, dz);
         let rel = angleToTarget - ch.group.rotation.y;
         while (rel > Math.PI) rel -= Math.PI * 2;
         while (rel < -Math.PI) rel += Math.PI * 2;
-        gazeYaw = Math.max(-0.75, Math.min(0.75, rel));
+        gazeYaw = Math.max(-0.78, Math.min(0.78, rel));
       }
     }
 
-    // Reset base transforms smoothly
-    ch.pelvis.position.y = 0.88;
-    ch.pelvis.rotation.set(0, 0, 0);
-    ch.spine.rotation.set(0, 0, 0);
-    ch.leftLeg.hip.rotation.set(0, 0, 0);
-    ch.rightLeg.hip.rotation.set(0, 0, 0);
-    ch.leftLeg.knee.rotation.set(0, 0, 0);
-    ch.rightLeg.knee.rotation.set(0, 0, 0);
-    ch.leftArm.shoulder.rotation.set(0, 0, -0.06);
-    ch.rightArm.shoulder.rotation.set(0, 0, 0.06);
-    ch.leftArm.elbow.rotation.set(-0.18, 0, 0);
-    ch.rightArm.elbow.rotation.set(-0.18, 0, 0);
+    const tgt = {
+      pelvisY: 0.88, pelvisRx: 0, pelvisRy: 0, pelvisRz: 0,
+      spineRx: 0, spineRy: 0, spineRz: 0,
+      headRx: 0, headRy: gazeYaw, headRz: 0,
+      lHipX: 0, lHipZ: 0, rHipX: 0, rHipZ: 0,
+      lKneeX: 0.05, rKneeX: 0.05,
+      lShX: 0, lShZ: -0.07, rShX: 0, rShZ: 0.07,
+      lElbX: -0.18, rElbX: -0.18
+    };
 
-    const gaitFreq = (isRaining ? 4.9 : 3.9) * ch.speed;
+    const gaitFreq = (isRaining ? 4.8 : 3.85) * ch.speed;
     const t = time * gaitFreq + ch.phase;
 
     if (state === 'walk') {
       const stride = Math.sin(t);
       const oppStride = Math.sin(t + Math.PI);
+      const liftL = Math.max(0, -Math.cos(t));
+      const liftR = Math.max(0, -Math.cos(t + Math.PI));
 
-      // True 2-bone walking biomechanics: knee flexes during swing phase!
-      ch.leftLeg.hip.rotation.x = stride * 0.56;
-      ch.rightLeg.hip.rotation.x = oppStride * 0.56;
-      ch.leftLeg.knee.rotation.x = Math.max(0, -Math.cos(t)) * 0.78 + 0.06;
-      ch.rightLeg.knee.rotation.x = Math.max(0, -Math.cos(t + Math.PI)) * 0.78 + 0.06;
+      // True 2-bone walking biomechanics: knee flexes during swing phase, counter-rotating spine & hips
+      tgt.lHipX = stride * 0.55;
+      tgt.rHipX = oppStride * 0.55;
+      tgt.lKneeX = liftL * 0.82 + 0.05;
+      tgt.rKneeX = liftR * 0.82 + 0.05;
 
-      // Pelvis bounce, hip counter-rotation & subtle spine twist
-      ch.pelvis.position.y = 0.865 + Math.abs(Math.cos(t)) * 0.038;
-      ch.pelvis.rotation.y = stride * 0.09;
-      ch.pelvis.rotation.z = stride * 0.035;
-      ch.spine.rotation.y = -stride * 0.11;
-      ch.spine.rotation.x = isRaining ? 0.14 : 0.05;
+      tgt.pelvisY = 0.865 + Math.abs(Math.cos(t)) * 0.04;
+      tgt.pelvisRy = stride * 0.10;
+      tgt.pelvisRz = stride * 0.04;
+      tgt.spineRy = -stride * 0.13;
+      tgt.spineRx = isRaining ? 0.15 : 0.06;
+      tgt.headRz = -stride * 0.025;
 
-      // Arms swing naturally with bent elbows (or hold phone / rain umbrella)
       if (holdUmbrella) {
-        ch.leftArm.shoulder.rotation.x = -0.82;
-        ch.leftArm.elbow.rotation.x = -0.75;
+        tgt.lShX = -0.84;
+        tgt.lElbX = -0.78;
       } else {
-        ch.leftArm.shoulder.rotation.x = oppStride * 0.45;
-        ch.leftArm.elbow.rotation.x = -0.22 - Math.max(0, -oppStride) * 0.35;
+        tgt.lShX = oppStride * 0.48;
+        tgt.lElbX = -0.22 - Math.max(0, -oppStride) * 0.36;
       }
 
       if (ch.hasPhone && ch.phoneMesh && ch.phoneMesh.visible && !isRaining) {
-        // Looking at smartphone while walking (classic Jakarta commuter!)
-        ch.rightArm.shoulder.rotation.x = -0.58;
-        ch.rightArm.shoulder.rotation.z = -0.18;
-        ch.rightArm.elbow.rotation.x = -1.15;
-        ch.head.rotation.x = 0.24;
+        tgt.rShX = -0.58;
+        tgt.rShZ = -0.18;
+        tgt.rElbX = -1.16;
+        tgt.headRx = 0.24;
       } else {
-        ch.rightArm.shoulder.rotation.x = stride * 0.45;
-        ch.rightArm.elbow.rotation.x = -0.22 - Math.max(0, -stride) * 0.35;
-        ch.head.rotation.x = isRaining ? 0.10 : 0.0;
+        tgt.rShX = stride * 0.48;
+        tgt.rElbX = -0.22 - Math.max(0, -stride) * 0.36;
+        tgt.headRx = isRaining ? 0.10 : 0.0;
       }
-      ch.head.rotation.y = gazeYaw;
     } else if (state === 'wave') {
-      // Enthusiastic passenger hailing Ojol driver with real elbow flex & body shift
-      ch.pelvis.position.y = 0.875 + Math.sin(time * 3.2) * 0.018;
-      ch.spine.rotation.z = -0.06;
-      ch.spine.rotation.x = 0.04;
-      ch.rightArm.shoulder.rotation.x = -2.45;
-      ch.rightArm.shoulder.rotation.z = 0.35 + Math.sin(time * 8.5) * 0.22;
-      ch.rightArm.elbow.rotation.x = -0.45 - Math.sin(time * 8.5) * 0.32;
-      ch.leftArm.shoulder.rotation.x = -0.12;
-      ch.leftArm.elbow.rotation.x = -0.35;
-      ch.head.rotation.y = gazeYaw * 0.6;
-      ch.head.rotation.x = -0.05;
+      tgt.pelvisY = 0.875 + Math.sin(time * 3.1) * 0.016;
+      tgt.spineRz = -0.07;
+      tgt.spineRx = 0.04;
+      tgt.rShX = -2.42;
+      tgt.rShZ = 0.36 + Math.sin(time * 8.4) * 0.22;
+      tgt.rElbX = -0.45 - Math.sin(time * 8.4) * 0.30;
+      tgt.lShX = -0.14;
+      tgt.lElbX = -0.34;
+      tgt.headRy = gazeYaw * 0.65;
+      tgt.headRx = -0.05;
     } else if (state === 'sit') {
-      // Realistic pillion passenger seated on Honda BeAT 2026: bends knees onto footpegs, holds waist/rail, leans with bike!
       const lean = o.bikeLean || 0;
       const accelPitch = o.bikePitch || 0;
-      ch.pelvis.position.y = 0.14;
-      ch.spine.rotation.x = 0.14 + accelPitch * 0.85 + Math.sin(time * 3.2) * 0.015;
-      ch.spine.rotation.z = lean * 0.35;
+      tgt.pelvisY = 0.14;
+      tgt.spineRx = 0.14 + accelPitch * 0.85 + Math.sin(time * 3.1) * 0.015;
+      tgt.spineRz = lean * 0.36;
 
-      // Thighs spread slightly around seat, knees bent naturally onto rear footpegs
-      ch.leftLeg.hip.rotation.x = -1.25;
-      ch.rightLeg.hip.rotation.x = -1.25;
-      ch.leftLeg.hip.rotation.z = -0.26;
-      ch.rightLeg.hip.rotation.z = 0.26;
-      ch.leftLeg.knee.rotation.x = 1.28;
-      ch.rightLeg.knee.rotation.x = 1.28;
+      tgt.lHipX = -1.24; tgt.rHipX = -1.24;
+      tgt.lHipZ = -0.26; tgt.rHipZ = 0.26;
+      tgt.lKneeX = 1.28; tgt.rKneeX = 1.28;
 
-      // Arms reach forward naturally to hold driver / side rail
-      ch.leftArm.shoulder.rotation.x = -0.58;
-      ch.rightArm.shoulder.rotation.x = -0.58;
-      ch.leftArm.shoulder.rotation.z = -0.14;
-      ch.rightArm.shoulder.rotation.z = 0.14;
-      ch.leftArm.elbow.rotation.x = -0.68;
-      ch.rightArm.elbow.rotation.x = -0.68;
+      tgt.lShX = -0.58; tgt.rShX = -0.58;
+      tgt.lShZ = -0.14; tgt.rShZ = 0.14;
+      tgt.lElbX = -0.68; tgt.rElbX = -0.68;
 
-      ch.head.rotation.y = Math.sin(time * 1.1) * 0.28 + lean * 0.7;
-      ch.head.rotation.z = -lean * 0.25;
+      tgt.headRy = Math.sin(time * 1.1) * 0.26 + lean * 0.65;
+      tgt.headRz = -lean * 0.24;
+    } else if (state === 'dismount') {
+      // Realistic passenger leg-swing dismount from Honda BeAT 2026 rear seat
+      const p = Math.max(0, Math.min(1, o.progress || 0));
+      const swing = Math.sin(p * Math.PI);
+      tgt.pelvisY = 0.16 + p * 0.72 + swing * 0.06;
+      tgt.spineRx = 0.18 * (1 - p) + swing * 0.16;
+      tgt.spineRz = -swing * 0.24;
+
+      // Left leg plants firmly onto road/sidewalk first
+      tgt.lHipX = -1.24 * (1 - p) - 0.12 * swing;
+      tgt.lHipZ = -0.32 * (1 - p * 0.85);
+      tgt.lKneeX = 1.28 * (1 - p) + 0.18 * swing;
+
+      // Right leg lifts cleanly & swings over the rear pillion seat
+      tgt.rHipX = -1.24 * (1 - p) - swing * 0.56;
+      tgt.rHipZ = 0.26 * (1 - p) + swing * 1.05;
+      tgt.rKneeX = 1.28 * (1 - p) + swing * 0.72;
+
+      // Arms balance smoothly on shoulder/seat rail then release
+      tgt.lShX = -0.45 * (1 - p) - 0.24 * swing;
+      tgt.rShX = -0.45 * (1 - p) - 0.18 * swing;
+      tgt.lShZ = -0.25 * swing - 0.08;
+      tgt.rShZ = 0.30 * swing + 0.08;
+      tgt.lElbX = -0.55;
+      tgt.rElbX = -0.48;
+      tgt.headRy = -0.35 * swing;
+      tgt.headRx = 0.18 * swing;
+    } else if (state === 'removeHelmet') {
+      // Both hands lift to head, slide off Gojek helmet, then lower to hand back to driver
+      const p = Math.max(0, Math.min(1, o.progress || 0));
+      const lift = p < 0.62 ? Math.sin((p / 0.62) * Math.PI * 0.5) : Math.max(0, 1 - (p - 0.62) / 0.38);
+      tgt.pelvisY = 0.88;
+      tgt.spineRx = 0.04 + (p > 0.62 ? 0.12 : 0);
+      tgt.lShX = -2.15 * lift - 0.58 * (1 - lift);
+      tgt.rShX = -2.15 * lift - 0.58 * (1 - lift);
+      tgt.lShZ = -0.38 * lift - 0.10;
+      tgt.rShZ = 0.38 * lift + 0.10;
+      tgt.lElbX = -1.35 * lift - 0.45;
+      tgt.rElbX = -1.35 * lift - 0.45;
+      tgt.headRx = -0.14 * lift + 0.10 * (1 - lift);
+      tgt.headRy = gazeYaw * 0.5;
+    } else if (state === 'thankYou') {
+      // Friendly Indonesian polite nod & farewell hand gesture
+      const p = Math.max(0, Math.min(1, o.progress || 0));
+      const bow = Math.sin(p * Math.PI);
+      tgt.pelvisY = 0.88;
+      tgt.spineRx = bow * 0.22;
+      tgt.headRx = bow * 0.24;
+      tgt.headRy = gazeYaw * 0.5;
+      tgt.rShX = -1.45 * bow - 0.20;
+      tgt.rShZ = 0.24 + Math.sin(time * 9.0) * 0.14 * bow;
+      tgt.rElbX = -0.95 * bow - 0.20;
+      tgt.lShX = -0.35 * bow;
+      tgt.lElbX = -0.65 * bow;
     } else {
-      // Natural breathing idle (weight shift, gentle hand motion, looking around, holding phone or umbrella)
+      // Natural breathing idle with weight shift & subtle head scanning
       const breath = Math.sin(time * 2.1 + ch.phase);
-      ch.pelvis.position.y = 0.88 + breath * 0.008;
-      ch.pelvis.rotation.z = Math.sin(time * 0.7 + ch.phase) * 0.025;
-      ch.spine.rotation.x = breath * 0.018;
-      ch.head.rotation.y = gazeYaw;
-      ch.head.rotation.x = Math.sin(time * 0.6 + ch.phase) * 0.06;
+      const weightShift = Math.sin(time * 0.68 + ch.phase);
+      tgt.pelvisY = 0.88 + breath * 0.008;
+      tgt.pelvisRz = weightShift * 0.032;
+      tgt.spineRx = breath * 0.02;
+      tgt.spineRz = -weightShift * 0.02;
+      tgt.headRx = Math.sin(time * 0.55 + ch.phase) * 0.07;
 
       if (holdUmbrella) {
-        ch.leftArm.shoulder.rotation.x = -0.82;
-        ch.leftArm.elbow.rotation.x = -0.78;
+        tgt.lShX = -0.82;
+        tgt.lElbX = -0.78;
       }
       if (ch.hasPhone && ch.phoneMesh && ch.phoneMesh.visible && !isRaining) {
-        ch.rightArm.shoulder.rotation.x = -0.62;
-        ch.rightArm.shoulder.rotation.z = -0.20;
-        ch.rightArm.elbow.rotation.x = -1.22;
-        ch.head.rotation.x = 0.28;
+        tgt.rShX = -0.62;
+        tgt.rShZ = -0.20;
+        tgt.rElbX = -1.22;
+        tgt.headRx = 0.28;
       }
     }
+
+    // Smooth joint damping eliminates any stiff/robotic snapping
+    ch.pelvis.position.y = damp(ch.pelvis.position.y, tgt.pelvisY, blend, dt);
+    ch.pelvis.rotation.x = damp(ch.pelvis.rotation.x, tgt.pelvisRx, blend, dt);
+    ch.pelvis.rotation.y = damp(ch.pelvis.rotation.y, tgt.pelvisRy, blend, dt);
+    ch.pelvis.rotation.z = damp(ch.pelvis.rotation.z, tgt.pelvisRz, blend, dt);
+
+    ch.spine.rotation.x = damp(ch.spine.rotation.x, tgt.spineRx, blend, dt);
+    ch.spine.rotation.y = damp(ch.spine.rotation.y, tgt.spineRy, blend, dt);
+    ch.spine.rotation.z = damp(ch.spine.rotation.z, tgt.spineRz, blend, dt);
+
+    ch.head.rotation.x = damp(ch.head.rotation.x, tgt.headRx, blend, dt);
+    ch.head.rotation.y = damp(ch.head.rotation.y, tgt.headRy, blend, dt);
+    ch.head.rotation.z = damp(ch.head.rotation.z, tgt.headRz, blend, dt);
+
+    ch.leftLeg.hip.rotation.x = damp(ch.leftLeg.hip.rotation.x, tgt.lHipX, blend, dt);
+    ch.leftLeg.hip.rotation.z = damp(ch.leftLeg.hip.rotation.z, tgt.lHipZ, blend, dt);
+    ch.rightLeg.hip.rotation.x = damp(ch.rightLeg.hip.rotation.x, tgt.rHipX, blend, dt);
+    ch.rightLeg.hip.rotation.z = damp(ch.rightLeg.hip.rotation.z, tgt.rHipZ, blend, dt);
+    ch.leftLeg.knee.rotation.x = damp(ch.leftLeg.knee.rotation.x, tgt.lKneeX, blend, dt);
+    ch.rightLeg.knee.rotation.x = damp(ch.rightLeg.knee.rotation.x, tgt.rKneeX, blend, dt);
+
+    ch.leftArm.shoulder.rotation.x = damp(ch.leftArm.shoulder.rotation.x, tgt.lShX, blend, dt);
+    ch.leftArm.shoulder.rotation.z = damp(ch.leftArm.shoulder.rotation.z, tgt.lShZ, blend, dt);
+    ch.rightArm.shoulder.rotation.x = damp(ch.rightArm.shoulder.rotation.x, tgt.rShX, blend, dt);
+    ch.rightArm.shoulder.rotation.z = damp(ch.rightArm.shoulder.rotation.z, tgt.rShZ, blend, dt);
+    ch.leftArm.elbow.rotation.x = damp(ch.leftArm.elbow.rotation.x, tgt.lElbX, blend, dt);
+    ch.rightArm.elbow.rotation.x = damp(ch.rightArm.elbow.rotation.x, tgt.rElbX, blend, dt);
   }
 
   // Sculpted Realistic 14-Joint Gojek Driver (Anti-NPC, Clearcoat Helmet, Jacket Seams, Real Elbow & Knee Joints)

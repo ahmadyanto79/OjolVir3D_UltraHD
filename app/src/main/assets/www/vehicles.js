@@ -572,112 +572,189 @@
 
   function createTrafficVehicle(type) {
     const g = new THREE.Group();
+    const wheels = [];
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0c1724,
-      roughness: 0.05,
-      metalness: 0.9,
-      clearcoat: 1.0,
-      envMapIntensity: 2.0
+      color: 0x0b1624, roughness: 0.04, metalness: 0.92, clearcoat: 1.0, envMapIntensity: 2.2
     });
-    const headMat = new THREE.MeshBasicMaterial({ color: 0xfff8db });
-    const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.72, metalness: 0.22 });
+    const chromeMat = new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.14, metalness: 0.96, clearcoat: 0.9 });
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xfff9e2 });
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
     const color = CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
     const paintMat = new THREE.MeshPhysicalMaterial({
-      color,
-      roughness: 0.2,
-      metalness: 0.48,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 1.7
+      color, roughness: 0.18, metalness: 0.52, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.85
     });
 
-    let length = 4.3;
-    let width = 1.85;
+    let length = 4.4;
+    let width = 1.86;
 
     if (type === 'transjakarta') {
-      length = 9.6;
-      width = 2.45;
-      const tjBlue = new THREE.MeshPhysicalMaterial({ color: 0x0284c7, roughness: 0.22, metalness: 0.3, clearcoat: 0.9, envMapIntensity: 1.5 });
-      const tjWhite = new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.24, clearcoat: 0.8 });
-      const lower = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.35, 9.4), tjBlue);
-      lower.position.y = 1.15;
-      lower.castShadow = true;
-      g.add(lower);
-      const upper = new THREE.Mesh(new THREE.BoxGeometry(2.38, 1.25, 9.35), tjWhite);
-      upper.position.y = 2.45;
-      g.add(upper);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.85, 8.6), glassMat);
-      win.position.y = 2.25;
-      g.add(win);
+      length = 9.8;
+      width = 2.48;
+      const tjBlue = new THREE.MeshPhysicalMaterial({ color: 0x0284c7, roughness: 0.20, metalness: 0.30, clearcoat: 0.95, envMapIntensity: 1.6 });
+      const tjWhite = new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.22, clearcoat: 0.85 });
+
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(2.44, 1.25, 9.5), tjBlue);
+      lower.position.y = 1.08; lower.castShadow = true; g.add(lower);
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(2.42, 1.38, 9.42), tjWhite);
+      upper.position.y = 2.38; upper.castShadow = true; g.add(upper);
+
+      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.92, 8.6), glassMat);
+      sideGlass.position.y = 2.22; g.add(sideGlass);
+      const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(2.26, 1.12, 0.10), glassMat);
+      frontGlass.position.set(0, 2.25, 4.74); frontGlass.rotation.x = -0.10; g.add(frontGlass);
+
+      const ledBar = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, 0.06), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      ledBar.position.set(0, 2.88, 4.75); g.add(ledBar);
+      const acPod = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.34, 4.2), tjWhite);
+      acPod.position.set(0, 3.22, -0.4); g.add(acPod);
+
+      const fBump = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.42, 0.24), trimMat);
+      fBump.position.set(0, 0.62, 4.76); g.add(fBump);
+      [-1.32, 1.32].forEach((sx) => {
+        const mir = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.16), trimMat);
+        mir.position.set(sx, 2.32, 4.75); g.add(mir);
+      });
+
       [-3.1, 3.1].forEach((z) => {
         [-1.18, 1.18].forEach((x) => {
           const w = createWheel(0.48, 0.28, false);
           w.position.set(x, 0.48, z);
-          g.add(w);
+          g.add(w); wheels.push(w);
+        });
+      });
+    } else if (type === 'angkot') {
+      // Mikrotrans JakLingko / Angkot Jakarta realistis
+      length = 4.15;
+      width = 1.66;
+      const jlWhite = new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.22, clearcoat: 0.9 });
+      const jlBlue = new THREE.MeshPhysicalMaterial({ color: 0x0369a1, roughness: 0.24, clearcoat: 0.85 });
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.78, 4.02), jlBlue);
+      lower.position.y = 0.72; lower.castShadow = true; g.add(lower);
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(1.60, 0.92, 3.88), jlWhite);
+      upper.position.set(0, 1.54, -0.05); upper.castShadow = true; g.add(upper);
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(1.63, 0.62, 3.1), glassMat);
+      sideWin.position.set(0, 1.56, -0.12); g.add(sideWin);
+      const fWin = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.68, 0.08), glassMat);
+      fWin.position.set(0, 1.54, 1.94); fWin.rotation.x = -0.22; g.add(fWin);
+      const acTop = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.18, 1.45), jlWhite);
+      acTop.position.set(0, 2.08, -0.2); g.add(acTop);
+      const bump = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.26, 0.18), trimMat);
+      bump.position.set(0, 0.44, 2.04); g.add(bump);
+
+      [-1.30, 1.30].forEach((z) => {
+        [-0.80, 0.80].forEach((x) => {
+          const w = createWheel(0.32, 0.18, false);
+          w.position.set(x, 0.32, z);
+          g.add(w); wheels.push(w);
         });
       });
     } else if (type === 'truck') {
-      length = 6.2;
-      width = 2.15;
-      const cabMat = new THREE.MeshPhysicalMaterial({ color: 0xeab308, roughness: 0.28, clearcoat: 0.85, envMapIntensity: 1.4 });
-      const boxMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.58, metalness: 0.15 });
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.85, 1.8), cabMat);
-      cab.position.set(0, 1.45, 2.0);
-      cab.castShadow = true;
-      g.add(cab);
-      const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.75, 1.84), glassMat);
-      cabGlass.position.set(0, 1.82, 2.04);
-      g.add(cabGlass);
-      const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.12, 2.35, 4.1), boxMat);
-      cargo.position.set(0, 1.85, -1.05);
-      cargo.castShadow = true;
-      g.add(cargo);
-      [-1.9, 1.9].forEach((z) => {
-        [-1.0, 1.0].forEach((x) => {
-          const w = createWheel(0.45, 0.24, false);
+      length = 6.4;
+      width = 2.18;
+      const cabMat = new THREE.MeshPhysicalMaterial({ color: 0xeab308, roughness: 0.24, clearcoat: 0.9, envMapIntensity: 1.5 });
+      const boxMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55, metalness: 0.18 });
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.32, 5.9), trimMat);
+      chassis.position.set(0, 0.62, 0); g.add(chassis);
+
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.04, 1.88, 1.86), cabMat);
+      cab.position.set(0, 1.54, 2.08); cab.castShadow = true; g.add(cab);
+      const wind = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.78, 0.08), glassMat);
+      wind.position.set(0, 1.95, 3.01); wind.rotation.x = -0.14; g.add(wind);
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.44, 0.08), trimMat);
+      grille.position.set(0, 1.16, 3.02); g.add(grille);
+
+      const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.16, 2.38, 4.18), boxMat);
+      cargo.position.set(0, 1.92, -1.04); cargo.castShadow = true; g.add(cargo);
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.34, 0.20), trimMat);
+      bumper.position.set(0, 0.68, 3.06); g.add(bumper);
+
+      [-1.95, 1.95].forEach((z) => {
+        [-1.02, 1.02].forEach((x) => {
+          const w = createWheel(0.45, 0.25, false);
           w.position.set(x, 0.45, z);
-          g.add(w);
+          g.add(w); wheels.push(w);
         });
       });
     } else {
+      // MPV Indonesia (Avanza/Xpander/Innova) & Sedan Aerodinamis
       const isMpv = type === 'mpv';
-      length = isMpv ? 4.45 : 3.85;
-      const bodyH = isMpv ? 0.78 : 0.68;
-      const base = new THREE.Mesh(new THREE.BoxGeometry(1.84, bodyH, length), paintMat);
-      base.position.y = 0.72;
-      base.castShadow = true;
-      g.add(base);
+      length = isMpv ? 4.52 : 4.25;
+      width = 1.84;
 
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, isMpv ? 0.72 : 0.58, length * 0.62), paintMat);
-      cabin.position.set(0, 1.38, -0.22);
-      g.add(cabin);
+      const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.82, isMpv ? 0.66 : 0.56, length - 0.16), paintMat);
+      lowerBody.position.set(0, 0.66, 0); lowerBody.castShadow = true; g.add(lowerBody);
 
-      const win = new THREE.Mesh(new THREE.BoxGeometry(1.70, isMpv ? 0.52 : 0.44, length * 0.56), glassMat);
-      win.position.set(0, 1.38, -0.20);
-      g.add(win);
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.20, 1.18), paintMat);
+      hood.position.set(0, isMpv ? 0.98 : 0.90, length * 0.31);
+      hood.rotation.x = 0.09; g.add(hood);
 
-      [-length * 0.31, length * 0.31].forEach((z) => {
-        [-0.90, 0.90].forEach((x) => {
-          const w = createWheel(0.35, 0.20, false);
+      const cabLen = isMpv ? 2.55 : 1.95;
+      const cabH = isMpv ? 0.66 : 0.54;
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.58, cabH, cabLen), paintMat);
+      cabin.position.set(0, isMpv ? 1.32 : 1.20, isMpv ? -0.32 : -0.18);
+      cabin.castShadow = true; g.add(cabin);
+
+      // Sloped front & rear windshields
+      const fWind = new THREE.Mesh(new THREE.BoxGeometry(1.52, cabH * 0.92, 0.07), glassMat);
+      fWind.position.set(0, isMpv ? 1.29 : 1.18, isMpv ? 1.08 : 0.94);
+      fWind.rotation.x = -0.58; g.add(fWind);
+
+      const rWind = new THREE.Mesh(new THREE.BoxGeometry(1.48, cabH * 0.88, 0.07), glassMat);
+      rWind.position.set(0, isMpv ? 1.30 : 1.18, isMpv ? -1.68 : -1.32);
+      rWind.rotation.x = isMpv ? 0.32 : 0.58; g.add(rWind);
+
+      const sGlass = new THREE.Mesh(new THREE.BoxGeometry(1.61, cabH * 0.72, cabLen * 0.92), glassMat);
+      sGlass.position.set(0, isMpv ? 1.32 : 1.20, isMpv ? -0.32 : -0.18); g.add(sGlass);
+
+      // Bumpers, chrome grille, side mirrors, MPV roof rails
+      const fBump = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.30, 0.24), trimMat);
+      fBump.position.set(0, 0.46, length * 0.48); g.add(fBump);
+      const rBump = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.30, 0.22), trimMat);
+      rBump.position.set(0, 0.46, -length * 0.48); g.add(rBump);
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 0.06), trimMat);
+      grille.position.set(0, 0.74, length * 0.49); g.add(grille);
+      const chromeBar = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.05, 0.08), chromeMat);
+      chromeBar.position.set(0, 0.84, length * 0.495); g.add(chromeBar);
+
+      [-0.96, 0.96].forEach((mx) => {
+        const mir = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.12), paintMat);
+        mir.position.set(mx, 1.08, 0.72); g.add(mir);
+      });
+
+      if (isMpv) {
+        [-0.66, 0.66].forEach((rx) => {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.9), chromeMat);
+          rail.position.set(rx, 1.67, -0.35); g.add(rail);
+        });
+      }
+
+      [-length * 0.30, length * 0.30].forEach((z) => {
+        [-0.88, 0.88].forEach((x) => {
+          const w = createWheel(0.35, 0.21, false);
           w.position.set(x, 0.35, z);
-          g.add(w);
+          g.add(w); wheels.push(w);
         });
       });
     }
 
-    g.add(createContactShadow(width * 1.25, length * 1.15, 0.42));
+    g.add(createContactShadow(width * 1.24, length * 1.14, 0.46));
 
-    // Glowing Headlights & Taillights
-    [-width * 0.34, width * 0.34].forEach((x) => {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.16, 0.06), headMat);
-      hl.position.set(x, 0.85, length / 2 + 0.02);
-      g.add(hl);
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.16, 0.06), tailMat);
-      tl.position.set(x, 0.88, -length / 2 - 0.02);
-      g.add(tl);
+    // Indonesian White License Plates & Headlights / Dynamic Brake Taillights
+    const plateMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const fPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.03), plateMat);
+    fPlate.position.set(0, 0.50, length / 2 + 0.03); g.add(fPlate);
+    const rPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.03), plateMat);
+    rPlate.position.set(0, 0.56, -length / 2 - 0.03); g.add(rPlate);
+
+    [-width * 0.35, width * 0.35].forEach((x) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.06), headMat);
+      hl.position.set(x, 0.82, length / 2 + 0.01); g.add(hl);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.15, 0.06), tailMat);
+      tl.position.set(x, 0.86, -length / 2 - 0.01); g.add(tl);
     });
 
-    return { group: g, length, width, type };
+    return { group: g, length, width, type, wheels, tailMat };
   }
 
   // ULTRA HD KAI Commuter (KRL JR 205 / Seri 6000 — Stainless Steel Reflection + Lit Windows)
